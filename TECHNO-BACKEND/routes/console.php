@@ -8,10 +8,13 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Nightly DB + document backup, with retention pruning and a health check.
-// The Laravel scheduler itself needs to be running for these to fire: add
-// `* * * * * php artisan schedule:run` to the server's crontab in production,
-// or run `php artisan schedule:work` in a terminal during local development.
-Schedule::command('backup:run')->daily()->at('02:00');
-Schedule::command('backup:clean')->daily()->at('01:30');
-Schedule::command('backup:monitor')->daily()->at('03:00');
+// Weekly database backup to the "backups" disk (Supabase Storage in
+// production, under backups/), with retention pruning and a health check.
+// Database only: uploaded documents already live in durable storage.
+// Weekly, not nightly, because every dump is read out of the hosted database
+// and counts toward its monthly data-transfer quota.
+// The scheduler is started by docker-entrypoint.sh (RUN_SCHEDULER, on by
+// default); locally, run `php artisan schedule:work` in a terminal.
+Schedule::command('backup:clean')->weeklyOn(0, '01:30')->timezone('Asia/Manila')->withoutOverlapping()->onOneServer();
+Schedule::command('backup:run --only-db')->weeklyOn(0, '02:00')->timezone('Asia/Manila')->withoutOverlapping()->onOneServer();
+Schedule::command('backup:monitor')->weeklyOn(0, '03:00')->timezone('Asia/Manila')->onOneServer();

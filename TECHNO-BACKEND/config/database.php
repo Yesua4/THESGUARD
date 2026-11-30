@@ -103,6 +103,12 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Backups dump only the app's own tables (schema "public"), not
+            // the provider's internal schemas: smaller and fewer permission issues.
+            'dump' => [
+                'add_extra_option' => '--schema=public',
+                'timeout' => 600,
+            ],
         ],
 
         'sqlsrv' => [

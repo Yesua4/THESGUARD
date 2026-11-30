@@ -17,6 +17,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && docker-php-ext-install pdo pdo_pgsql pgsql pcntl zip \
     && rm -rf /var/lib/apt/lists/*
 
+# pg_dump for the weekly database backup (spatie/laravel-backup). From the
+# official PostgreSQL apt repository, because pg_dump must be at least as new
+# as the database server; version 18 can dump any older server too.
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update && apt-get install -y --no-install-recommends postgresql-client-18 \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY --from=vendor /app ./
 COPY docker-php-uploads.ini /usr/local/etc/php/conf.d/uploads.ini

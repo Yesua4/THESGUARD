@@ -64,6 +64,29 @@ return [
             'report' => false,
         ],
 
+        // Backups (spatie/laravel-backup). Same Supabase bucket as the
+        // documents in production, but every key is prefixed with "backups/",
+        // so backup:clean can only ever list and delete inside that folder and
+        // never touches uploaded documents (which live under "documents/").
+        // Here 'root' is a deliberate relative key prefix, not a local path.
+        'backups' => env('DOCUMENTS_S3_BUCKET') ? [
+            'driver' => 's3',
+            'key' => env('DOCUMENTS_S3_KEY'),
+            'secret' => env('DOCUMENTS_S3_SECRET'),
+            'region' => env('DOCUMENTS_S3_REGION', 'ap-southeast-1'),
+            'bucket' => env('DOCUMENTS_S3_BUCKET'),
+            'endpoint' => env('DOCUMENTS_S3_ENDPOINT'),
+            'use_path_style_endpoint' => true,
+            'root' => 'backups',
+            'throw' => false,
+            'report' => false,
+        ] : [
+            'driver' => 'local',
+            'root' => storage_path('app/backups'),
+            'throw' => false,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
