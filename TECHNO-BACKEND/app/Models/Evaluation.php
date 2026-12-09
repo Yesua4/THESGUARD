@@ -23,10 +23,14 @@ class Evaluation extends Model
         'group_total',
         'verdict',
         'comply_by',
+        'criteria',
+        'group_scores',
     ];
 
     protected $casts = [
         'individual_scores' => 'array',
+        'criteria'          => 'array',
+        'group_scores'      => 'array',
         'comply_by'         => 'date:Y-m-d',
     ];
 

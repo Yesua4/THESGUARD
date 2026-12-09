@@ -78,9 +78,9 @@ class EvaluationSheetTest extends TestCase
 
     public function test_scores_cannot_exceed_the_sheets_weights(): void
     {
-        $this->sheet($this->chair, 'failed', ['documentation' => 60])->assertStatus(422)->assertJsonValidationErrors('documentation');
+        $this->sheet($this->chair, 'failed', ['documentation' => 60])->assertStatus(422)->assertJsonValidationErrors('group_scores.documentation');
         $this->sheet($this->chair, 'failed', ['individual' => [['user_id' => $this->students[0]->id, 'disposition' => 31, 'delivery' => 10]]])
-            ->assertStatus(422)->assertJsonValidationErrors('individual.0.disposition');
+            ->assertStatus(422)->assertJsonValidationErrors('individual.0.scores.disposition');
     }
 
     public function test_conditional_pass_needs_a_comply_by_date(): void

@@ -17,6 +17,7 @@ import PageMyGroup from './PageMyGroup'
 import PageNotifications from './PageNotifications'
 import PageDocumentReview from './document-review/PageDocumentReview'
 import PageEvaluate from './PageEvaluate'
+import PageEvaluationCriteria from './PageEvaluationCriteria'
 import PageChangePassword from './PageChangePassword'
 import PageEditProfile from './PageEditProfile'
 import PageMinutes from './PageMinutes'
@@ -70,6 +71,7 @@ function PageRouter({ page, setPage, setUnreadCount, user, navTarget, clearNavTa
     case 'notifications': return <PageNotifications onRead={handleNotificationsRead} user={user} onNavigate={onNotificationNavigate} />
     case 'docreview':     return <PageDocumentReview initialDocumentId={target?.documentId} initialCommentId={target?.commentId} onConsumeInitialDocument={clearNavTarget} />
     case 'evaluate':      return <PageEvaluate />
+    case 'criteria':      return <PageEvaluationCriteria />
     case 'changepassword':return <PageChangePassword />
     case 'editprofile':   return <PageEditProfile onNavigate={setPage} />
     default:              return <PageDashboard user={user} />

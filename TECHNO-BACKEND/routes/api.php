@@ -154,6 +154,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/projects/{id}/choose-final', [ProjectController::class, 'chooseFinal']);
     Route::post('/projects/{id}/panel-reject', [ProjectController::class, 'panelReject']);
     Route::get('/rejected-titles', [ProjectController::class, 'rejectedTitles']);
+    Route::get('/evaluation-criteria', [\App\Http\Controllers\EvaluationCriteriaController::class, 'index']);
+    Route::put('/evaluation-criteria', [\App\Http\Controllers\EvaluationCriteriaController::class, 'update']);
+    Route::delete('/evaluation-criteria', [\App\Http\Controllers\EvaluationCriteriaController::class, 'destroy']);
     Route::put('/projects/{id}/final-abstract', [ProjectController::class, 'finalAbstract']);
     Route::get('/reports/projects', [ReportController::class, 'projects']);
     Route::get('/reports/similarity', [ReportController::class, 'similarity']);

@@ -63,24 +63,12 @@ class EvaluationController extends Controller {
     // ── The evaluation sheet ──────────────────────────────────
     private function storeSheet(Request $request) {
         $user = $request->user();
-        $data = $request->validate([
+        $base = $request->validate([
             'project_id'                 => 'required|integer|exists:projects,id',
             'defense_schedule_id'        => 'required|integer|exists:defense_schedules,id',
-            'individual'                 => 'required|array|min:1',
-            'individual.*.user_id'       => 'required|integer|distinct',
-            'individual.*.disposition'   => 'required|numeric|min:0|max:30',
-            'individual.*.delivery'      => 'required|numeric|min:0|max:70',
-            'documentation'              => 'required|numeric|min:0|max:50',
-            'software'                   => 'required|numeric|min:0|max:50',
-            'verdict'                    => 'required|in:' . implode(',', self::VERDICTS),
-            'comply_by'                  => 'nullable|required_if:verdict,conditional|date',
-            'remarks'                    => 'nullable|string|max:5000',
-        ], [
-            'comply_by.required_if' => 'For a conditional pass, set the date the group must comply by.',
         ]);
-
-        $project = Project::findOrFail($data['project_id']);
-        $schedule = DefenseSchedule::findOrFail($data['defense_schedule_id']);
+        $project = Project::findOrFail($base['project_id']);
+        $schedule = DefenseSchedule::findOrFail($base['defense_schedule_id']);
         abort_unless(
             ($schedule->project_id && (int) $schedule->project_id === (int) $project->id)
             || ($project->group_id && (int) $schedule->group_id === (int) $project->group_id),
@@ -88,28 +76,64 @@ class EvaluationController extends Controller {
         );
         abort_unless($this->isOnPanel($user, $schedule), 403, "Only panelists on this defense's panel can evaluate it.");
 
+        // The criteria to score with: the ones this panelist already used for
+        // this defense (so a later criteria edit doesn't change their sheet),
+        // else the school's current ones for this defense type.
+        $existing = Evaluation::where('defense_schedule_id', $schedule->id)->where('panelist_id', $user->id)->first();
+        $criteria = $existing?->criteria
+            ?? \App\Models\EvaluationCriteriaSet::resolve($project->school_id ?? $user->school_id, $schedule->defense_type);
+
+        // Every score must be on the sheet's scale: 0 up to that criterion's max.
+        $rules = [
+            'individual'           => 'required|array|min:1',
+            'individual.*.user_id' => 'required|integer|distinct',
+            'verdict'              => 'required|in:' . implode(',', self::VERDICTS),
+            'comply_by'            => 'nullable|required_if:verdict,conditional|date',
+            'remarks'              => 'nullable|string|max:5000',
+        ];
+        $messages = ['comply_by.required_if' => 'For a conditional pass, set the date the group must comply by.'];
+        foreach ($criteria['individual'] as $c) {
+            $rules["individual.*.scores.{$c['key']}"] = "required|numeric|min:0|max:{$c['max']}";
+            $messages["individual.*.scores.{$c['key']}.max"] = "{$c['label']} can be at most {$c['max']}.";
+            $messages["individual.*.scores.{$c['key']}.min"] = "{$c['label']} can't be below 0.";
+            $messages["individual.*.scores.{$c['key']}.required"] = "Give every presenter a {$c['label']} score.";
+        }
+        foreach ($criteria['group'] as $c) {
+            $rules["group_scores.{$c['key']}"] = "required|numeric|min:0|max:{$c['max']}";
+            $messages["group_scores.{$c['key']}.max"] = "{$c['label']} can be at most {$c['max']}.";
+            $messages["group_scores.{$c['key']}.min"] = "{$c['label']} can't be below 0.";
+            $messages["group_scores.{$c['key']}.required"] = "Give the group a {$c['label']} score.";
+        }
+        $data = validator($this->withScoreMaps($request->all(), $criteria), $rules, $messages)->validate();
+
         $memberIds = ProjectMember::where('project_id', $project->id)->pluck('user_id')->map(fn ($i) => (int) $i)->all();
         $names = User::whereIn('id', $memberIds)->pluck('name', 'id');
         $individual = [];
         foreach ($data['individual'] as $row) {
             abort_unless(in_array((int) $row['user_id'], $memberIds, true), 422, "Individual grades are only for the group's presenters.");
-            $individual[] = [
-                'user_id'     => (int) $row['user_id'],
-                'name'        => $names[(int) $row['user_id']] ?? null,
-                'disposition' => (float) $row['disposition'],
-                'delivery'    => (float) $row['delivery'],
-                'total'       => round((float) $row['disposition'] + (float) $row['delivery'], 2),
+            $scores = [];
+            foreach ($criteria['individual'] as $c) $scores[$c['key']] = (float) $row['scores'][$c['key']];
+            // Scores are also kept flat on the row (older screens read r.disposition etc.).
+            $individual[] = $scores + [
+                'user_id' => (int) $row['user_id'],
+                'name'    => $names[(int) $row['user_id']] ?? null,
+                'scores'  => $scores,
+                'total'   => round(array_sum($scores), 2),
             ];
         }
-        $groupTotal = round((float) $data['documentation'] + (float) $data['software'], 2);
+        $groupScores = [];
+        foreach ($criteria['group'] as $c) $groupScores[$c['key']] = (float) $data['group_scores'][$c['key']];
+        $groupTotal = round(array_sum($groupScores), 2);
 
         $attrs = [
             'project_id'          => $project->id,
             'defense_schedule_id' => $schedule->id,
             'panelist_id'         => $user->id,
             'individual_scores'   => $individual,
-            'group_documentation' => (float) $data['documentation'],
-            'group_software'      => (float) $data['software'],
+            'criteria'            => $criteria,
+            'group_scores'        => $groupScores,
+            'group_documentation' => $groupScores['documentation'] ?? null,
+            'group_software'      => $groupScores['software'] ?? null,
             'group_total'         => $groupTotal,
             'overall_score'       => $groupTotal,
             'verdict'             => $data['verdict'],
@@ -117,7 +141,6 @@ class EvaluationController extends Controller {
             'comply_by'           => $data['verdict'] === 'conditional' ? $data['comply_by'] : null,
             'remarks'             => $data['remarks'] ?? null,
         ];
-        $existing = Evaluation::where('defense_schedule_id', $schedule->id)->where('panelist_id', $user->id)->first();
         $eval = $existing ? tap($existing)->update($attrs) : Evaluation::create($attrs);
 
         Contribution::create([
@@ -132,6 +155,23 @@ class EvaluationController extends Controller {
         $eval->load('panelist', 'schedule');
         $this->activity->broadcast($project->id, 'evaluation_submitted', ['evaluation' => $eval]);
         return response()->json($eval, $existing ? 200 : 201);
+    }
+
+    // Older clients send the built-in sheet's scores as named fields
+    // (individual.*.disposition, documentation, ...); read them as score maps.
+    private function withScoreMaps(array $input, array $criteria): array {
+        foreach ($input['individual'] ?? [] as $i => $row) {
+            if (!is_array($row) || isset($row['scores'])) continue;
+            foreach ($criteria['individual'] as $c) {
+                if (array_key_exists($c['key'], $row)) $input['individual'][$i]['scores'][$c['key']] = $row[$c['key']];
+            }
+        }
+        if (!isset($input['group_scores'])) {
+            foreach ($criteria['group'] as $c) {
+                if (array_key_exists($c['key'], $input)) $input['group_scores'][$c['key']] = $input[$c['key']];
+            }
+        }
+        return $input;
     }
 
     // On the panel by account, or by name on older schedules. The admin acting

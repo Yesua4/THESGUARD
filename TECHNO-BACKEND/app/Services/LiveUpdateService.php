@@ -37,6 +37,8 @@ class LiveUpdateService {
         Models\DocumentCommentAttempt::class => ['comments'],
         Models\DocumentCommentEvent::class => ['comments'],
         Models\Evaluation::class           => ['evaluations', 'projects'],
+        Models\EvaluationCriteriaSet::class => ['evaluation_criteria'],
+        Models\RejectedTitle::class        => ['projects'],
         Models\Task::class                 => ['tasks', 'contributions'],
         Models\Contribution::class         => ['contributions'],
         Models\DefenseMinute::class        => ['minutes'],

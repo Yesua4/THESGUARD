@@ -1,4 +1,5 @@
-import { INDIVIDUAL_CRITERIA, GROUP_CRITERIA, VERDICTS } from '../../constants/evaluation'
+import { VERDICTS, criteriaOf, individualScore, groupScore, sectionMax } from '../../constants/evaluation'
+import CriteriaGuide from './CriteriaGuide'
 import { defenseLabel, researchTypeOf } from '../../utils/research'
 import Icon from '../Icon'
 
@@ -7,6 +8,8 @@ import Icon from '../Icon'
 // hidden while printing.
 export default function PrintEvaluationSheet({ project, schedule, evaluation, panelistName, onClose }) {
   const presenters = evaluation?.individual_scores || []
+  // The criteria this evaluation was scored with.
+  const criteria = criteriaOf(evaluation)
   const type = defenseLabel(schedule?.defense_type, researchTypeOf(project)) || 'Defense'
   const date = schedule?.defense_date ? new Date(schedule.defense_date).toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }) : ''
   const cell = { border: '1px solid #000', padding: '6px 8px', verticalAlign: 'top', fontSize: '11pt' }
@@ -40,7 +43,7 @@ export default function PrintEvaluationSheet({ project, schedule, evaluation, pa
           </tbody>
         </table>
 
-        <div style={{ fontWeight: 700, margin: '10px 0 6px' }}>Individual Grade (100%)</div>
+        <div style={{ fontWeight: 700, margin: '10px 0 6px' }}>Individual Grade ({sectionMax(criteria.individual)}%)</div>
         <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '14px' }}>
           <thead>
             <tr>
@@ -50,19 +53,13 @@ export default function PrintEvaluationSheet({ project, schedule, evaluation, pa
             <tr>{(presenters.length ? presenters : [{}]).map((p, i) => <th key={i} style={{ ...cell, textAlign: 'center', width: '12%' }}>{i + 1}</th>)}</tr>
           </thead>
           <tbody>
-            {INDIVIDUAL_CRITERIA.map(c => (
+            {criteria.individual.map(c => (
               <tr key={c.key}>
                 <td style={cell}>
                   <div style={{ fontWeight: 700 }}>{c.label} ({c.max}%)</div>
-                  {c.points && c.points.map(pt => <div key={pt} style={{ paddingLeft: '10px' }}>{pt}</div>)}
-                  {c.groups && c.groups.map(([g, pts]) => (
-                    <div key={g} style={{ paddingLeft: '10px', marginTop: '4px' }}>
-                      <div style={{ fontStyle: 'italic' }}>{g}</div>
-                      {pts.map(pt => <div key={pt} style={{ paddingLeft: '10px' }}>{pt}</div>)}
-                    </div>
-                  ))}
+                  <CriteriaGuide points={c.points} indent="5px" />
                 </td>
-                {presenters.map(p => <td key={p.user_id} style={{ ...cell, textAlign: 'center' }}>{p[c.key]}</td>)}
+                {presenters.map(p => <td key={p.user_id} style={{ ...cell, textAlign: 'center' }}>{individualScore(p, c.key)}</td>)}
               </tr>
             ))}
             <tr>
@@ -72,17 +69,17 @@ export default function PrintEvaluationSheet({ project, schedule, evaluation, pa
           </tbody>
         </table>
 
-        <div style={{ fontWeight: 700, margin: '10px 0 6px' }}>Group Grade (100%)</div>
+        <div style={{ fontWeight: 700, margin: '10px 0 6px' }}>Group Grade ({sectionMax(criteria.group)}%)</div>
         <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '14px' }}>
           <thead><tr><th style={{ ...cell, textAlign: 'left' }}>Criteria and Weight</th><th style={{ ...cell, width: '18%' }}>Score</th></tr></thead>
           <tbody>
-            {GROUP_CRITERIA.map(c => (
+            {criteria.group.map(c => (
               <tr key={c.key}>
                 <td style={cell}>
                   <div style={{ fontWeight: 700 }}>{c.label} ({c.max}%)</div>
-                  {c.points.map(pt => <div key={pt} style={{ paddingLeft: '10px' }}>{pt}</div>)}
+                  <CriteriaGuide points={c.points} indent="5px" />
                 </td>
-                <td style={{ ...cell, textAlign: 'center' }}>{evaluation?.[c.key === 'documentation' ? 'group_documentation' : 'group_software']}</td>
+                <td style={{ ...cell, textAlign: 'center' }}>{groupScore(evaluation, c.key)}</td>
               </tr>
             ))}
             <tr><td style={{ ...cell, fontWeight: 700 }}>Total</td><td style={{ ...cell, textAlign: 'center', fontWeight: 700 }}>{evaluation?.group_total}</td></tr>

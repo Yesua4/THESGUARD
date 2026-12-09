@@ -5,18 +5,21 @@ import api from '../../api/axios'
 import { useSchoolActivity } from '../../hooks/useSchoolActivity'
 import { useProjectChannel } from '../../hooks/useProjectChannel'
 import { DEFENSE_TYPE_LABEL, PANEL_ROLE_LABEL } from '../../constants/defense'
-import { INDIVIDUAL_CRITERIA, GROUP_CRITERIA, VERDICTS, VERDICT_LABEL, verdictStyle } from '../../constants/evaluation'
+import { VERDICTS, VERDICT_LABEL, verdictStyle, resolveCriteria, criteriaOf, sectionMax } from '../../constants/evaluation'
+import { useEvaluationCriteria } from '../../hooks/useEvaluationCriteria'
+import CriteriaGuide from '../../components/dashboard/CriteriaGuide'
 import PrintEvaluationSheet from '../../components/dashboard/PrintEvaluationSheet'
 import Icon from '../../components/Icon'
 import { SkeletonCards } from '../../components/Skeleton'
 import { defenseLabel, researchTypeOf } from '../../utils/research'
 
 // Panelist evaluation, following the school's defense evaluation sheet:
-// individual grade per presenter (Disposition 30 + Delivery 70), group grade
-// (Documentation 50 + Software 50), and a verdict. One per defense.
+// an individual grade per presenter and a group grade, each scored on the
+// criteria the instructors set (built-in: Disposition 30 + Delivery 70;
+// Documentation 50 + Software 50), and a verdict. One per defense.
 const blankForm = members => ({
-  individual: Object.fromEntries((members || []).map(m => [m.user_id, { disposition: '', delivery: '' }])),
-  documentation: '', software: '', verdict: '', comply_by: '', remarks: '',
+  individual: Object.fromEntries((members || []).map(m => [m.user_id, {}])),
+  group: {}, verdict: '', comply_by: '', remarks: '',
 })
 
 function PageEvaluate() {
@@ -33,6 +36,7 @@ function PageEvaluate() {
   const [form, setForm] = useState(blankForm([]))
   const [printing, setPrinting] = useState(null) // an evaluation to print
   const [showGuide, setShowGuide] = useState(false)
+  const { data: criteriaData } = useEvaluationCriteria()
 
   const loadProjects = () => api.get('/projects').then(res => {
     setProjects(res.data.filter(p => p.status === 'for_defense' || p.status === 'approved'))
@@ -56,15 +60,19 @@ function PageEvaluate() {
   const myRole = schedule?.panel?.find(p => p.user_id === user.id)?.role
   const forThisDefense = evaluations.filter(e => String(e.defense_schedule_id) === String(scheduleId))
   const mine = forThisDefense.find(e => e.panelist_id === user.id)
+  // A panelist keeps the criteria they first scored with; otherwise the
+  // school's current criteria for this defense type.
+  const criteria = mine ? criteriaOf(mine) : resolveCriteria(criteriaData, schedule?.defense_type)
 
   const fillFrom = (evaluation, members) => {
     const f = blankForm(members)
     if (evaluation) {
-      (evaluation.individual_scores || []).forEach(r => { f.individual[r.user_id] = { disposition: String(r.disposition), delivery: String(r.delivery) } })
-      Object.assign(f, {
-        documentation: String(evaluation.group_documentation ?? ''), software: String(evaluation.group_software ?? ''),
-        verdict: evaluation.verdict || '', comply_by: evaluation.comply_by || '', remarks: evaluation.remarks || '',
+      const used = criteriaOf(evaluation)
+      ;(evaluation.individual_scores || []).forEach(r => {
+        f.individual[r.user_id] = Object.fromEntries(used.individual.map(c => [c.key, String(r.scores?.[c.key] ?? r[c.key] ?? '')]))
       })
+      f.group = Object.fromEntries(used.group.map(c => [c.key, String(evaluation.group_scores?.[c.key] ?? evaluation[`group_${c.key}`] ?? '')]))
+      Object.assign(f, { verdict: evaluation.verdict || '', comply_by: evaluation.comply_by || '', remarks: evaluation.remarks || '' })
     }
     setForm(f)
   }
@@ -86,18 +94,30 @@ function PageEvaluate() {
   }
 
   const num = v => (v === '' || v === null || v === undefined ? NaN : parseFloat(v))
-  const indivTotal = id => { const r = form.individual[id] || {}; const t = num(r.disposition) + num(r.delivery); return Number.isNaN(t) ? '—' : t.toFixed(2).replace(/\.00$/, '') }
-  const groupTotal = () => { const t = num(form.documentation) + num(form.software); return Number.isNaN(t) ? '—' : t.toFixed(2).replace(/\.00$/, '') }
+  const sum = (list, vals) => { const t = list.reduce((a, c) => a + num(vals?.[c.key]), 0); return Number.isNaN(t) ? '—' : t.toFixed(2).replace(/\.00$/, '') }
+  const indivTotal = id => sum(criteria.individual, form.individual[id])
+  const groupTotal = () => sum(criteria.group, form.group)
+  // Scores must stay on the sheet's scale (0 to the criterion's max).
+  const outOfRange = (v, max) => v !== '' && v !== undefined && (Number.isNaN(num(v)) || num(v) < 0 || num(v) > Number(max))
+  const firstBadScore = () => {
+    for (const m of selected?.members || []) for (const c of criteria.individual) {
+      if (outOfRange(form.individual[m.user_id]?.[c.key], c.max)) return `${c.label} for ${m.user?.name} must be from 0 to ${c.max}.`
+    }
+    for (const c of criteria.group) if (outOfRange(form.group[c.key], c.max)) return `${c.label} must be from 0 to ${c.max}.`
+    return null
+  }
 
   const submit = async e => {
     e.preventDefault()
+    const bad = firstBadScore()
+    if (bad) { showToast(bad); return }
     if (!form.verdict) { showToast('Choose a verdict.'); return }
     setSaving(true)
     try {
       await api.post('/evaluations', {
         project_id: selected.id, defense_schedule_id: Number(scheduleId),
-        individual: (selected.members || []).map(m => ({ user_id: m.user_id, disposition: num(form.individual[m.user_id]?.disposition), delivery: num(form.individual[m.user_id]?.delivery) })),
-        documentation: num(form.documentation), software: num(form.software),
+        individual: (selected.members || []).map(m => ({ user_id: m.user_id, scores: Object.fromEntries(criteria.individual.map(c => [c.key, num(form.individual[m.user_id]?.[c.key])])) })),
+        group_scores: Object.fromEntries(criteria.group.map(c => [c.key, num(form.group[c.key])])),
         verdict: form.verdict, comply_by: form.verdict === 'conditional' ? form.comply_by : null, remarks: form.remarks,
       })
       setSuccess('Evaluation saved.')
@@ -112,9 +132,16 @@ function PageEvaluate() {
   const head = { fontSize: '10px', fontWeight: '700', color: '#94a3b8', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '8px' }
   const th = { fontSize: '11px', fontWeight: 700, color: '#64748b', padding: '6px', textAlign: 'center', borderBottom: '1px solid #e2e8f0' }
   const td = { padding: '6px', borderBottom: '1px solid #f1f5f9', fontSize: '12px', color: '#334155' }
-  const scoreInput = (value, max, onChange, label) => (
-    <input type="number" min="0" max={max} step="0.5" value={value} onChange={e => onChange(e.target.value)} required aria-label={label} style={input} />
-  )
+  const scoreInput = (value, max, onChange, label) => {
+    const bad = outOfRange(value, max)
+    return (
+      <>
+        <input type="number" min="0" max={max} step="0.5" value={value ?? ''} onChange={e => onChange(e.target.value)} required aria-label={label} aria-invalid={bad}
+          style={{ ...input, ...(bad ? { borderColor: '#e11d48', background: '#fff1f2' } : {}) }} />
+        {bad && <div role="alert" style={{ fontSize: '10px', color: '#be123c', marginTop: '2px', textAlign: 'center' }}>0 to {max} only</div>}
+      </>
+    )
+  }
 
   return (
     <div>
@@ -159,25 +186,24 @@ function PageEvaluate() {
                 {myRole && <div style={{ fontSize: '12px', color: '#5b21b6', fontWeight: 600 }}>You are the {PANEL_ROLE_LABEL[myRole]} for this defense.</div>}
                 {researchTypeOf(selected) === 'thesis' && (
                   <div style={{ fontSize: '12px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '8px 12px' }}>
-                    This is a thesis group. The sheet below is the capstone evaluation sheet; a thesis sheet hasn't been set up yet, so score what applies and explain in Remarks.
+                    This is a thesis group. Unless your instructor set criteria for this defense, the sheet below is the capstone sheet, so score what applies and explain in Remarks.
                   </div>
                 )}
                 {success && <div role="status" style={{ background: '#d1fae5', border: '1px solid #a7f3d0', borderRadius: '8px', padding: '10px 14px', fontSize: '13px', color: '#065f46', fontWeight: '600' }}>✓ {success}</div>}
 
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={head}>Individual grade (100%) — per presenter</div>
+                    <div style={head}>Individual grade ({sectionMax(criteria.individual)}%) — per presenter</div>
                     <button type="button" onClick={() => setShowGuide(v => !v)} aria-expanded={showGuide} style={{ fontSize: '11px', fontWeight: 700, color: '#1d4ed8', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
                       {showGuide ? 'Hide criteria' : 'ⓘ Show criteria'}
                     </button>
                   </div>
                   {showGuide && (
                     <div style={{ fontSize: '11px', color: '#475569', background: '#f8fafc', borderRadius: '8px', padding: '8px 12px', marginBottom: '8px', lineHeight: 1.6 }}>
-                      {INDIVIDUAL_CRITERIA.map(c => (
-                        <div key={c.key} style={{ marginBottom: '4px' }}>
+                      {[...criteria.individual, ...criteria.group].map(c => (
+                        <div key={c.key} style={{ marginBottom: '6px' }}>
                           <strong>{c.label} ({c.max}%)</strong>
-                          {c.points && <div>{c.points.join(' · ')}</div>}
-                          {c.groups && c.groups.map(([g, pts]) => <div key={g}><em>{g}:</em> {pts.join(' · ')}</div>)}
+                          <CriteriaGuide points={c.points} indent="4px" />
                         </div>
                       ))}
                     </div>
@@ -186,7 +212,7 @@ function PageEvaluate() {
                     <thead>
                       <tr>
                         <th style={{ ...th, textAlign: 'left' }}>Presenter</th>
-                        {INDIVIDUAL_CRITERIA.map(c => <th key={c.key} style={th}>{c.label}<br /><span style={{ fontWeight: 400 }}>max {c.max}</span></th>)}
+                        {criteria.individual.map(c => <th key={c.key} style={th}>{c.label}<br /><span style={{ fontWeight: 400 }}>max {c.max}</span></th>)}
                         <th style={th}>Total</th>
                       </tr>
                     </thead>
@@ -194,8 +220,8 @@ function PageEvaluate() {
                       {(selected.members || []).map(m => (
                         <tr key={m.user_id}>
                           <td style={td}>{m.user?.name}</td>
-                          {INDIVIDUAL_CRITERIA.map(c => (
-                            <td key={c.key} style={{ ...td, width: '22%' }}>
+                          {criteria.individual.map(c => (
+                            <td key={c.key} style={{ ...td, width: `${Math.max(12, Math.floor(66 / criteria.individual.length))}%` }}>
                               {scoreInput(form.individual[m.user_id]?.[c.key] ?? '', c.max,
                                 v => setForm(f => ({ ...f, individual: { ...f.individual, [m.user_id]: { ...f.individual[m.user_id], [c.key]: v } } })),
                                 `${c.label} for ${m.user?.name}`)}
@@ -209,12 +235,12 @@ function PageEvaluate() {
                 </div>
 
                 <div>
-                  <div style={head}>Group grade (100%)</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 90px', gap: '10px', alignItems: 'end' }}>
-                    {GROUP_CRITERIA.map(c => (
-                      <label key={c.key} style={{ fontSize: '12px', color: '#334155', fontWeight: 600 }} title={c.points.join(' · ')}>
+                  <div style={head}>Group grade ({sectionMax(criteria.group)}%)</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: `repeat(${criteria.group.length}, minmax(0, 1fr)) 90px`, gap: '10px', alignItems: 'end' }}>
+                    {criteria.group.map(c => (
+                      <label key={c.key} style={{ fontSize: '12px', color: '#334155', fontWeight: 600 }} title={(c.points || []).join(' · ')}>
                         {c.label} <span style={{ fontWeight: 400, color: '#94a3b8' }}>(max {c.max})</span>
-                        {scoreInput(form[c.key], c.max, v => setForm(f => ({ ...f, [c.key]: v })), c.label)}
+                        {scoreInput(form.group[c.key], c.max, v => setForm(f => ({ ...f, group: { ...f.group, [c.key]: v } })), c.label)}
                       </label>
                     ))}
                     <div style={{ textAlign: 'center' }}>
@@ -274,7 +300,7 @@ function PageEvaluate() {
                       <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '20px', fontWeight: '700', ...verdictStyle(e.verdict) }}>{VERDICT_LABEL[e.verdict] || e.recommendation}</span>
                     </div>
                     <div style={{ fontSize: '12px', color: '#64748b' }}>
-                      Group: <strong>{e.group_total ?? e.overall_score}</strong>/100
+                      Group: <strong>{e.group_total ?? e.overall_score}</strong>/{sectionMax(criteriaOf(e).group)}
                       {(e.individual_scores || []).length > 0 && <> · Individual: {e.individual_scores.map(r => `${r.name?.split(' ')[0]} ${r.total}`).join(', ')}</>}
                     </div>
                     {e.remarks && <div style={{ fontSize: '12px', color: '#64748b', fontStyle: 'italic', marginTop: '4px' }}>"{e.remarks}"</div>}
