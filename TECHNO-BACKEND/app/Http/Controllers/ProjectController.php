@@ -15,6 +15,13 @@ class ProjectController extends Controller {
         $user  = $request->user();
         $query = Project::withoutEmbeddings()->with('adviser', 'instructor', 'members', 'group', 'group.members.user', 'group.adviser', 'group.recommender:id,name');
 
+        return response()->json($this->scopeVisible($query, $user)->get());
+    }
+
+    // Which projects a user may list: their school, then by role. Shared by
+    // the project list and the rejected-titles record.
+    private function scopeVisible($query, $user) {
+
         // ── School isolation ──────────────────────────────────
         if ($user->school_id) {
             $query->where('school_id', $user->school_id);
@@ -42,7 +49,69 @@ class ProjectController extends Controller {
             );
         }
 
-        return response()->json($query->get());
+        return $query;
+    }
+
+    // The permanent record of rejected titles (panel recommendation): ones an
+    // adviser/instructor disapproved and ones the panel turned down at the
+    // title defense. Same visibility as the project list; the admin sees the
+    // whole school. Kept even if the proposal itself was deleted later.
+    public function rejectedTitles(Request $request) {
+        $user = $request->user();
+        $query = \App\Models\RejectedTitle::query()->latest()->latest('id');
+        if ($user->school_id) $query->where('school_id', $user->school_id);
+
+        if ($user->role !== 'admin') {
+            $visible = $this->scopeVisible(Project::query(), $user)->get(['id', 'group_id']);
+            $projectIds = $visible->pluck('id');
+            $groupIds = $visible->pluck('group_id')->filter()->unique()->values();
+            $query->where(fn ($q) => $q->whereIn('project_id', $projectIds)
+                ->orWhere(fn ($q) => $q->whereNull('project_id')->whereIn('group_id', $groupIds)));
+        }
+
+        return response()->json($query->get()->map(fn ($r) => $r->toArray() + [
+            'rejected_by_label' => \App\Models\RejectedTitle::ROLE_LABELS[$r->rejected_by_role] ?? ucfirst($r->rejected_by_role),
+        ]));
+    }
+
+    // After the title defense: faculty record that the panel turned a title
+    // down. The title is marked rejected and copied into the rejected-titles
+    // record; the group is told why.
+    public function panelReject($id, Request $request, NotificationService $notifications, ActivityBroadcastService $activity) {
+        $project = Project::findOrFail($id);
+        $user = $request->user();
+
+        abort_unless(in_array($user->role, ['instructor', 'adviser', 'admin'], true), 403,
+            'Only faculty can record the panel\'s decision.');
+        abort_unless(\App\Http\Controllers\Concerns\AuthorizesDocumentAccess::userCanManageProject($user, $project), 403,
+            'You do not handle this group.');
+        abort_unless($project->title_status === 'approved' && !$project->is_final_title, 422,
+            'Only a title that went to the title defense (and is not the final title) can be marked rejected by the panel.');
+
+        $data = $request->validate(['reason' => 'required|string|max:1000']);
+
+        $project->update([
+            'title_status' => 'rejected',
+            'title_feedback' => 'Rejected by the panel at the title defense: ' . $data['reason'],
+        ]);
+        \App\Models\RejectedTitle::record($project, $user, 'panel', $data['reason']);
+
+        Contribution::create([
+            'project_id'  => $project->id,
+            'user_id'     => $user->id,
+            'action'      => 'title_rejected',
+            'description' => 'Recorded that the panel rejected "' . $project->title . '" at the title defense.',
+        ]);
+        foreach (ProjectMember::where('project_id', $project->id)->pluck('user_id') as $memberId) {
+            $notifications->send(
+                $memberId, 'title_rejected', 'Title Rejected at the Title Defense',
+                'The panel rejected "' . $project->title . '". Reason: ' . $data['reason'],
+                $project->id
+            );
+        }
+        $activity->broadcast($project->id, 'project_updated', ['project' => $project]);
+
+        return response()->json($project);
     }
 
     // Approved capstones from previous batches, readable by every role in the
@@ -435,6 +504,11 @@ class ProjectController extends Controller {
         if (isset($data['title_status']) && $data['title_status'] !== $oldTitleStatus) {
             $members = ProjectMember::where('project_id', $id)->get();
 
+            // Keep a permanent copy of every rejected title, with who rejected it.
+            if ($data['title_status'] === 'rejected') {
+                \App\Models\RejectedTitle::record($project, $user, \App\Models\RejectedTitle::roleOf($user), $project->title_feedback);
+            }
+
             // Approving a title means "approved for title defense" -- even when
             // it's the group's only one. The final title is set by faculty
             // after the title defense (chooseFinal), never automatically.
@@ -492,6 +566,8 @@ class ProjectController extends Controller {
         // they stay out of the Capstone Archive) and every open screen hears it.
         foreach ($siblings as $sibling) {
             $sibling->update(['is_final_title' => false, 'status' => 'archived']);
+            \App\Models\RejectedTitle::record($sibling, $user, 'panel',
+                'Not chosen by the panel at the title defense. Chosen instead: "' . $project->title . '".');
             $activity->broadcast($sibling->id, 'project_updated', ['project' => $sibling]);
         }
 

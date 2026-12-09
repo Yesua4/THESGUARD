@@ -152,6 +152,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/notifications/read-all', [NotificationController::class, 'markAllRead']);
     Route::post('/projects/{id}/recheck-similarity', [ProjectController::class, 'recheckSimilarity']);
     Route::post('/projects/{id}/choose-final', [ProjectController::class, 'chooseFinal']);
+    Route::post('/projects/{id}/panel-reject', [ProjectController::class, 'panelReject']);
+    Route::get('/rejected-titles', [ProjectController::class, 'rejectedTitles']);
     Route::put('/projects/{id}/final-abstract', [ProjectController::class, 'finalAbstract']);
     Route::get('/reports/projects', [ReportController::class, 'projects']);
     Route::get('/reports/similarity', [ReportController::class, 'similarity']);

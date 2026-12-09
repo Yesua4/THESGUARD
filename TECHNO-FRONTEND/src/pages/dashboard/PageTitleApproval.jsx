@@ -19,9 +19,13 @@ function PageTitleApproval() {
   const [saving, setSaving]     = useState(false)
   const [filter, setFilter]     = useState('pending')
   const [search, setSearch]     = useState('')
+  const [rejectedLog, setRejectedLog] = useState([])
+  const [panelReason, setPanelReason] = useState('')
 
   const load = () => {
     setLoading(true)
+    // The permanent record of rejected titles (adviser/instructor and panel).
+    api.get('/rejected-titles').then(res => setRejectedLog(res.data)).catch(() => {})
     api.get('/projects').then(res => {
       setProjects(res.data)
       // Keep an open proposal in step with the fresh data (live updates).
@@ -62,6 +66,16 @@ function PageTitleApproval() {
     finally { setSaving(false) }
   }
 
+  // After the title defense: record that the panel rejected this title.
+  const panelReject = async (p) => {
+    if (!panelReason.trim()) { showToast("Write the panel's reason first."); return }
+    if (!confirm(`Record that the panel REJECTED "${p.title}"?\n\nThe group will be notified and the title will be kept in the Rejected titles record.`)) return
+    setSaving(true)
+    try { await api.post(`/projects/${p.id}/panel-reject`, { reason: panelReason.trim() }); setSelected(null); setPanelReason(''); load(); showToast('Recorded as rejected by the panel.', 'success') }
+    catch (err) { showToast(err.response?.data?.message || 'Could not record the rejection.') }
+    finally { setSaving(false) }
+  }
+
   const reject = async (id) => {
     if (!feedback) { showToast('Please provide feedback explaining why the title is rejected.'); return }
     setSaving(true)
@@ -84,7 +98,9 @@ function PageTitleApproval() {
     ...(p.group?.members || []).map(m => m.user?.name),
   ].filter(Boolean).join(' ').toLowerCase()
   const matches = p => words.every(w => haystack(p).includes(w))
-  const countFor = f => projects.filter(p => p.title_status === f && matches(p)).length
+  const logHaystack = r => [r.title, r.group_name, r.batch, r.rejected_by_name, r.rejected_by_label, r.reason].filter(Boolean).join(' ').toLowerCase()
+  const filteredLog = rejectedLog.filter(r => words.every(w => logHaystack(r).includes(w)))
+  const countFor = f => f === 'rejected' ? filteredLog.length : projects.filter(p => p.title_status === f && matches(p)).length
   const filtered = projects.filter(p => p.title_status === filter && matches(p))
 
   // Group the titles by capstone group (panel recommendation): one card per
@@ -125,7 +141,7 @@ function PageTitleApproval() {
                   <div style={{ fontSize:'14px', fontWeight:'700', color:'#fff', lineHeight:'1.4', marginBottom:'4px' }}>{selected.title}</div>
                   <div style={{ fontSize:'12px', color:'rgba(255,255,255,0.55)' }}>{selected.batch || 'No batch'}</div>
                 </div>
-                <button onClick={() => { setSelected(null); setFeedback('') }} style={{ background:'rgba(255,255,255,0.15)', border:'none', color:'#fff', width:'28px', height:'28px', borderRadius:'6px', cursor:'pointer', fontSize:'14px', flexShrink:0 }}>✕</button>
+                <button onClick={() => { setSelected(null); setFeedback(''); setPanelReason('') }} style={{ background:'rgba(255,255,255,0.15)', border:'none', color:'#fff', width:'28px', height:'28px', borderRadius:'6px', cursor:'pointer', fontSize:'14px', flexShrink:0 }}>✕</button>
               </div>
             </div>
 
@@ -211,6 +227,19 @@ function PageTitleApproval() {
                 </button>
               </div>
             )}
+            {selected.title_status === 'approved' && !selected.is_final_title && (
+              <div style={{ margin:'0 20px 20px', background:'#fff1f2', border:'1px solid #fecdd3', borderRadius:'10px', padding:'14px' }}>
+                <div style={{ fontSize:'13px', fontWeight:'700', color:'#9f1239', marginBottom:'4px' }}>Rejected by the panel?</div>
+                <div style={{ fontSize:'12px', color:'#be123c', marginBottom:'10px' }}>
+                  If the panel turned this title down at the title defense, record it here. It is kept in the Rejected titles record.
+                </div>
+                <textarea value={panelReason} onChange={e => setPanelReason(e.target.value)} aria-label="Panel's reason"
+                  placeholder="The panel's reason (required)" style={{ ...inputStyle, height:'70px', resize:'none', background:'#fff', marginBottom:'8px' }} />
+                <button onClick={() => panelReject(selected)} disabled={saving} style={{ padding:'8px 16px', borderRadius:'8px', border:'none', background:'linear-gradient(135deg,#dc2626,#b91c1c)', color:'#fff', fontSize:'12px', fontWeight:'700', cursor:'pointer' }}>
+                  Rejected by the panel
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -241,6 +270,9 @@ function PageTitleApproval() {
 
       {loading ? (
         <SkeletonTable rows={6} cols={5} label="Loading proposals" />
+      ) : filter === 'rejected' ? (
+        <RejectedRecord rows={filteredLog} searching={words.length > 0}
+          onOpen={r => { const p = projects.find(x => x.id === r.project_id); if (p) setSelected(p) }} />
       ) : filtered.length === 0 ? (
         <div style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', padding:'48px', textAlign:'center', color:'#94a3b8', fontSize:'13px' }}>
           {words.length ? <>No {filter} proposals match "<strong>{search.trim()}</strong>".{' '}
@@ -293,6 +325,54 @@ function PageTitleApproval() {
           })}
         </div>
       )}
+    </div>
+  )
+}
+
+// The Rejected tab: every rejected title on record, grouped by capstone group,
+// with who rejected it (adviser, instructor or the panel) and why.
+function RejectedRecord({ rows, searching, onOpen }) {
+  if (rows.length === 0) {
+    return (
+      <div style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', padding:'48px', textAlign:'center', color:'#94a3b8', fontSize:'13px' }}>
+        {searching ? 'No rejected titles match your search.' : 'No rejected titles yet.'}
+      </div>
+    )
+  }
+  const groups = Object.values(rows.reduce((acc, r) => {
+    const key = r.group_id ? `g${r.group_id}` : (r.group_name || 'none')
+    ;(acc[key] ||= { key, name: r.group_name, rows: [] }).rows.push(r)
+    return acc
+  }, {})).sort((a, b) => (a.name ? 0 : 1) - (b.name ? 0 : 1) || String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true }))
+  const roleColor = role => role === 'panel' ? { background:'#ede9fe', color:'#5b21b6' } : role === 'adviser' ? { background:'#e0f2fe', color:'#075985' } : { background:'#f1f5f9', color:'#334155' }
+
+  return (
+    <div style={{ display:'flex', flexDirection:'column', gap:'14px' }}>
+      <div style={{ fontSize:'12px', color:'#64748b' }}>
+        Every rejected title is kept here, even if the proposal is later deleted. {rows.length} title{rows.length === 1 ? '' : 's'}.
+      </div>
+      {groups.map(g => (
+        <section key={g.key} aria-label={g.name || 'No group'} style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', overflow:'hidden' }}>
+          <div style={{ padding:'12px 16px', background:'#f8fafc', borderBottom:'1px solid #eef2f7', fontSize:'14px', fontWeight:'700', color:'#0a1f44' }}>
+            {g.name || 'No group'}
+          </div>
+          {g.rows.map((r, i) => (
+            <button key={r.id} type="button" onClick={() => onOpen(r)}
+              style={{ display:'block', width:'100%', padding:'12px 16px', border:'none', borderTop: i ? '1px solid #f1f5f9' : 'none', background:'transparent', textAlign:'left', fontFamily:'inherit', cursor: r.project_id ? 'pointer' : 'default' }}>
+              <div style={{ display:'flex', gap:'8px', alignItems:'flex-start', flexWrap:'wrap' }}>
+                <span style={{ flex:1, minWidth:'180px', fontSize:'13px', fontWeight:'600', color:'#0a1f44', lineHeight:'1.4' }}>{r.title}</span>
+                <span style={{ fontSize:'10px', fontWeight:'700', padding:'3px 9px', borderRadius:'20px', ...roleColor(r.rejected_by_role) }}>Rejected by {r.rejected_by_label}</span>
+              </div>
+              {r.reason && <div style={{ fontSize:'12px', color:'#475569', marginTop:'4px' }}>Reason: {r.reason}</div>}
+              <div style={{ fontSize:'11px', color:'#94a3b8', marginTop:'3px' }}>
+                {new Date(r.created_at).toLocaleDateString(undefined, { year:'numeric', month:'short', day:'numeric' })}
+                {r.rejected_by_name ? ` · recorded by ${r.rejected_by_name}` : ''}
+                {r.batch ? ` · ${r.batch}` : ''}
+              </div>
+            </button>
+          ))}
+        </section>
+      ))}
     </div>
   )
 }
