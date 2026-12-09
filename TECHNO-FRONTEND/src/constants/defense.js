@@ -8,6 +8,25 @@ export const DEFENSE_TYPES = [
 ]
 export const DEFENSE_TYPE_LABEL = Object.fromEntries(DEFENSE_TYPES)
 
+// How long each defense normally runs (panel recommendation: the end time
+// follows from the type). Thesis groups' Proposal Defense is the 'outline' type.
+export const DEFENSE_DURATION_MINUTES = { title: 60, outline: 120, pre_deployment: 120, final: 120 }
+
+// "1 hour", "2 hours", "1 hour 30 minutes"
+export function durationLabel(minutes) {
+  const h = Math.floor(minutes / 60), m = minutes % 60
+  return [h && `${h} hour${h === 1 ? '' : 's'}`, m && `${m} minutes`].filter(Boolean).join(' ')
+}
+
+// The end time for a defense of this type starting at "HH:MM" (capped at 23:59).
+export function defenseEndTime(start, type) {
+  const mins = DEFENSE_DURATION_MINUTES[type]
+  if (!start || !mins) return ''
+  const [h, m] = start.split(':').map(Number)
+  const end = Math.min(h * 60 + m + mins, 23 * 60 + 59)
+  return `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`
+}
+
 export const PANEL_ROLES = [
   ['chair', 'Panel Chair'],
   ['member1', 'Panel Member 1'],

@@ -4,7 +4,7 @@ import { useToast } from '../../context/ToastContext'
 import api from '../../api/axios'
 import { useSchoolActivity } from '../../hooks/useSchoolActivity'
 import { useProjectsChannel } from '../../hooks/useProjectChannel'
-import { PANEL_ROLES, PANEL_ROLE_LABEL, timeRange, nextDefenseType } from '../../constants/defense'
+import { PANEL_ROLES, PANEL_ROLE_LABEL, timeRange, nextDefenseType, DEFENSE_DURATION_MINUTES, durationLabel, defenseEndTime } from '../../constants/defense'
 import { defenseTypesFor, defenseLabel, researchTypeOf, RESEARCH_LABEL } from '../../utils/research'
 import ScheduleSummary, { ViewSwitch } from '../../components/dashboard/ScheduleSummary'
 import { useScheduleView, scheduleStatus, statusPillStyle } from '../../utils/scheduleView'
@@ -58,10 +58,10 @@ function PageSchedule() {
     // Thesis groups skip the pre-deployment defense.
     if (type === 'pre_deployment' && researchTypeOf(g) === 'thesis') type = 'final'
     const gp = Object.fromEntries((g?.panel || []).map(p => [p.role, String(p.user_id)]))
-    setForm(f => ({ ...f, group_id: id, defense_type: type, panel: type === 'title' ? EMPTY.panel : { ...EMPTY.panel, ...gp } }))
+    setForm(f => ({ ...f, group_id: id, defense_type: type, end_time: defenseEndTime(f.start_time, type) || f.end_time, panel: type === 'title' ? EMPTY.panel : { ...EMPTY.panel, ...gp } }))
   }
   const chooseType = type => setForm(f => ({
-    ...f, defense_type: type,
+    ...f, defense_type: type, end_time: defenseEndTime(f.start_time, type) || f.end_time,
     panel: type !== 'title' && !Object.values(f.panel).some(Boolean) ? { ...EMPTY.panel, ...groupPanel } : f.panel,
   }))
 
@@ -167,12 +167,15 @@ function PageSchedule() {
               </div>
               <div>
                 <label style={labelStyle} htmlFor="sch-start">Starts</label>
-                <input id="sch-start" type="time" value={form.start_time} onChange={e => setForm({ ...form, start_time: e.target.value })} required style={inputStyle} />
+                <input id="sch-start" type="time" value={form.start_time} onChange={e => setForm({ ...form, start_time: e.target.value, end_time: defenseEndTime(e.target.value, form.defense_type) || form.end_time })} required style={inputStyle} />
               </div>
               <div>
                 <label style={labelStyle} htmlFor="sch-end">Ends</label>
                 <input id="sch-end" type="time" value={form.end_time} min={form.start_time || undefined} onChange={e => setForm({ ...form, end_time: e.target.value })} required style={inputStyle} />
               </div>
+            </div>
+            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '-6px' }}>
+              {defenseLabel(form.defense_type, researchTypeOf(group))} takes {durationLabel(DEFENSE_DURATION_MINUTES[form.defense_type] || 60)}, so the end time is filled in for you. You can still change it.
             </div>
             {form.start_time && form.end_time && form.end_time <= form.start_time && (
               <div role="alert" style={{ fontSize: '12px', color: '#9f1239' }}>The end time must be after the start time.</div>
