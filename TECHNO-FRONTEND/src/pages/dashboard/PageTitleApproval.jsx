@@ -87,6 +87,27 @@ function PageTitleApproval() {
   const countFor = f => projects.filter(p => p.title_status === f && matches(p)).length
   const filtered = projects.filter(p => p.title_status === filter && matches(p))
 
+  // Group the titles by capstone group (panel recommendation): one card per
+  // group, its titles numbered in the order they were submitted.
+  const naturalCompare = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' })
+  const groupedTitles = Object.values(filtered.reduce((acc, p) => {
+    const key = p.group_id ? `g${p.group_id}` : 'none'
+    ;(acc[key] ||= { key, group: p.group, titles: [] }).titles.push(p)
+    return acc
+  }, {}))
+    .map(g => {
+      // Number titles across ALL of the group's proposals, so "Title 2" stays
+      // "Title 2" whichever tab (pending / approved / rejected) shows it.
+      const all = projects.filter(p => (p.group_id ? `g${p.group_id}` : 'none') === g.key).sort((a, b) => a.id - b.id)
+      const order = new Map(g.key === 'none' ? [] : all.map((p, i) => [p.id, i + 1]))
+      return { ...g, titles: g.titles.sort((a, b) => a.id - b.id).map(p => ({ ...p, _order: order.get(p.id) })) }
+    })
+    .sort((a, b) => {
+      if (a.key === 'none') return 1
+      if (b.key === 'none') return -1
+      return naturalCompare(a.group?.section, b.group?.section) || naturalCompare(a.group?.group_name, b.group?.group_name)
+    })
+
   const panelLabelStyle = { fontSize:'10px', fontWeight:'700', color:'#94a3b8', letterSpacing:'0.1em', textTransform:'uppercase', marginBottom:'6px', display:'block' }
   const inputStyle = { border:'1.5px solid #e2e8f0', borderRadius:'8px', padding:'8px 12px', fontSize:'13px', outline:'none', background:'#f8fafc', fontFamily:'inherit', width:'100%', boxSizing:'border-box' }
 
@@ -227,36 +248,49 @@ function PageTitleApproval() {
             : <>No {filter} proposals found.</>}
         </div>
       ) : (
-        <div style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', overflow:'hidden' }}>
-          <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'13px' }}>
-            <thead>
-              <tr style={{ background:'#f8fafc' }}>
-                {['Title','Batch','Members','Similarity','Adviser'].map(h => (
-                  <th key={h} style={{ textAlign:'left', padding:'10px 14px', fontSize:'10px', fontWeight:'700', color:'#94a3b8', letterSpacing:'0.08em', textTransform:'uppercase', borderBottom:'1px solid #f1f5f9' }}>{h}</th>
+        <div style={{ display:'flex', flexDirection:'column', gap:'14px' }}>
+          <div style={{ fontSize:'12px', color:'#64748b' }}>
+            {groupedTitles.length} group{groupedTitles.length === 1 ? '' : 's'} · {filtered.length} title{filtered.length === 1 ? '' : 's'}. Click a title to review it.
+          </div>
+          {groupedTitles.map(({ key, group, titles }) => {
+            const memberNames = (group?.members || []).map(m => m.user?.name).filter(Boolean)
+            const adviserName = group?.adviser?.name || titles.find(t => t.adviser?.name)?.adviser?.name
+            return (
+              <section key={key} aria-label={group?.group_name || 'Proposals without a group'}
+                style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', overflow:'hidden' }}>
+                {/* Group header: who these titles belong to */}
+                <div style={{ padding:'12px 16px', background:'#f8fafc', borderBottom:'1px solid #eef2f7', display:'flex', justifyContent:'space-between', alignItems:'flex-start', gap:'10px', flexWrap:'wrap' }}>
+                  <div style={{ minWidth:0 }}>
+                    <div style={{ fontSize:'14px', fontWeight:'700', color:'#0a1f44' }}>
+                      {group?.group_name || 'No group'}
+                      {group?.section && <span style={{ fontWeight:500, color:'#64748b' }}> · {group.section}</span>}
+                    </div>
+                    {memberNames.length > 0 && (
+                      <div style={{ fontSize:'12px', color:'#64748b', marginTop:'3px' }}>{memberNames.join(', ')}</div>
+                    )}
+                  </div>
+                  <div style={{ fontSize:'12px', color:'#64748b', textAlign:'right' }}>
+                    <div>Adviser: {adviserName || <span style={{ color:'#cbd5e1' }}>Not assigned</span>}</div>
+                    <div style={{ color:'#94a3b8', marginTop:'2px' }}>{titles.length} {filter} title{titles.length === 1 ? '' : 's'}{titles[0]?.batch ? ` · ${titles[0].batch}` : ''}</div>
+                  </div>
+                </div>
+                {/* The group's proposed titles, in the order they were submitted */}
+                {titles.map((p, i) => (
+                  <button key={p.id} type="button" onClick={() => setSelected(p)}
+                    style={{ display:'flex', width:'100%', alignItems:'center', gap:'12px', padding:'12px 16px', border:'none', borderTop: i ? '1px solid #f1f5f9' : 'none', background:'transparent', cursor:'pointer', textAlign:'left', fontFamily:'inherit' }}
+                    onMouseOver={e => e.currentTarget.style.background='#f8fafc'}
+                    onMouseOut={e => e.currentTarget.style.background='transparent'}>
+                    <span style={{ fontSize:'11px', fontWeight:'700', color:'#94a3b8', flexShrink:0, width:'46px' }}>{p._order ? `Title ${p._order}` : ''}</span>
+                    <span style={{ flex:1, minWidth:0, fontSize:'13px', fontWeight:'600', color:'#0a1f44', lineHeight:'1.4' }}>
+                      {p.title}
+                      {p.is_final_title && <span title="Final title (set by faculty after the title defense)" style={{ marginLeft:'6px' }}><Icon name="award" /></span>}
+                    </span>
+                    <span title="Similarity to archived projects" style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'700', flexShrink:0, ...scoreBadge(p.similarity_score) }}>{p.similarity_score}%</span>
+                  </button>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(p => (
-                <tr key={p.id} onClick={() => setSelected(p)} style={{ borderBottom:'1px solid #f8fafc', cursor:'pointer' }}
-                  onMouseOver={e => e.currentTarget.style.background='#f8fafc'}
-                  onMouseOut={e => e.currentTarget.style.background='transparent'}>
-                  <td style={{ padding:'12px 14px', fontWeight:'600', color:'#0a1f44' }}>
-                    {p.title}
-                    {p.is_final_title && <span title="Final title (set by faculty after the title defense)" style={{ marginLeft:'6px' }}><Icon name="award" /></span>}
-                    {p.group?.group_name && <div style={{ fontSize:'11px', color:'#94a3b8', fontWeight:500, marginTop:'2px' }}>{p.group.group_name}{p.group.section ? ` · ${p.group.section}` : ''}</div>}
-                  </td>
-                  <td style={{ padding:'12px 14px', color:'#94a3b8' }}>{p.batch || '—'}</td>
-                  <td style={{ padding:'12px 14px', color:'#64748b' }}>{p.members?.length || 0} member(s)</td>
-                  <td style={{ padding:'12px 14px' }}>
-                    <span style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'700', ...scoreBadge(p.similarity_score) }}>{p.similarity_score}%</span>
-                  </td>
-                  <td style={{ padding:'12px 14px', color:'#64748b' }}>{p.adviser?.name || <span style={{ color:'#cbd5e1' }}>Not assigned</span>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div style={{ padding:'10px 14px', fontSize:'11px', color:'#94a3b8', textAlign:'center', borderTop:'1px solid #f1f5f9' }}>Click any row to review</div>
+              </section>
+            )
+          })}
         </div>
       )}
     </div>
