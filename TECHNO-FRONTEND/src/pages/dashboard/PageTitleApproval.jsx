@@ -8,6 +8,7 @@ import { useToast } from '../../context/ToastContext'
 import { useProjectsChannel } from '../../hooks/useProjectChannel'
 import Icon from '../../components/Icon'
 import { SkeletonTable } from '../../components/Skeleton'
+import ObjectivesList from '../../components/ObjectivesList'
 
 function PageTitleApproval() {
   const { user } = useAuth()
@@ -184,7 +185,7 @@ function PageTitleApproval() {
             {/* Objectives */}
             <div style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc' }}>
               <div style={panelLabelStyle}>Objectives</div>
-              <div style={{ fontSize:'13px', color:'#334155', lineHeight:'1.7', whiteSpace:'pre-line' }}>{selected.objectives || '—'}</div>
+              <ObjectivesList text={selected.objectives} />
             </div>
 
             {/* Actions */}

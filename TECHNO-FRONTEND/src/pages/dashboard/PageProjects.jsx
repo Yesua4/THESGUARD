@@ -14,6 +14,7 @@ import { similarityScoreColor, similarityBadgeStyle } from '../../utils/similari
 import { useProjectsChannel } from '../../hooks/useProjectChannel'
 import Icon from '../../components/Icon'
 import { SkeletonTable } from '../../components/Skeleton'
+import ObjectivesList from '../../components/ObjectivesList'
 
 function PageProjects() {
   const { user } = useAuth()
@@ -276,7 +277,7 @@ function PageProjects() {
               canEdit={['adviser','instructor','admin'].includes(user?.role) || (selectedProject.members || []).some(m => m.user_id === user?.id)} />
             <div style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc' }}>
               <div style={panelLabelStyle}>Objectives</div>
-              <div style={{ fontSize:'13px', color:'#334155', lineHeight:'1.65', whiteSpace:'pre-line' }}>{selectedProject.objectives||'—'}</div>
+              <ObjectivesList text={selectedProject.objectives} />
             </div>
 
             {(user?.role === 'adviser' || user?.role === 'admin' || user?.role === 'instructor') && (
