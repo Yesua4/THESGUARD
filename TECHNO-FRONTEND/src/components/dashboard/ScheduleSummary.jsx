@@ -53,7 +53,7 @@ export default function ScheduleSummary({ schedules, user, onCancel }) {
     const list = schedules.filter(s =>
       (when === 'all' || (when === 'upcoming' ? dayOf(s) >= today : dayOf(s) < today))
       && (!type || s.defense_type === type)
-      && (!q || [s.group?.group_name, s.group?.section, s.project?.title, s.venue, ...(s.panel || []).map(p => p.user?.name)].filter(Boolean).join(' ').toLowerCase().includes(q)))
+      && (!q || [s.group?.group_name, s.group?.section, s.project?.title, s.venue, s.adviser?.name, s.group?.adviser?.name, ...(s.panel || []).map(p => p.user?.name)].filter(Boolean).join(' ').toLowerCase().includes(q)))
     const key = s => `${dayOf(s)} ${startOf(s)}`
     return list.sort((a, b) => (when === 'past' ? key(b).localeCompare(key(a)) : key(a).localeCompare(key(b))))
   }, [schedules, when, type, search, today])
@@ -88,7 +88,7 @@ export default function ScheduleSummary({ schedules, user, onCancel }) {
           <option value="">All defenses</option>
           {defenseTypesFor('both').map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search group, room, panelist..." aria-label="Search defenses"
+        <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search group, adviser, room, panelist..." aria-label="Search defenses"
           style={{ flex: '1 1 200px', minWidth: 0, border: '1.5px solid #e2e8f0', borderRadius: '8px', padding: '7px 10px', fontSize: '12px', fontFamily: 'inherit' }} />
       </div>
 
@@ -98,10 +98,10 @@ export default function ScheduleSummary({ schedules, user, onCancel }) {
         </div>
       ) : (
         <div style={{ background: '#fff', borderRadius: '14px', border: '1px solid #e8ecf2', overflowX: 'auto' }}>
-          <table style={{ width: '100%', minWidth: '820px', borderCollapse: 'collapse' }}>
+          <table style={{ width: '100%', minWidth: '920px', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: '#f8fafc' }}>
-                {['Date', 'Time', 'Defense', 'Group', 'Room', showMyRole ? 'My Role' : 'Panel', 'Status', ...(onCancel ? [''] : [])].map((h, i) => <th key={i} style={th}>{h}</th>)}
+                {['Date', 'Time', 'Defense', 'Group', 'Adviser', 'Room', showMyRole ? 'My Role' : 'Panel', 'Status', ...(onCancel ? [''] : [])].map((h, i) => <th key={i} style={th}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -117,6 +117,7 @@ export default function ScheduleSummary({ schedules, user, onCancel }) {
                       <div style={{ fontWeight: 600, color: '#0a1f44' }}>{s.group?.group_name || '—'}{s.group?.section ? <span style={{ fontWeight: 400, color: '#94a3b8' }}> · {s.group.section}</span> : null}</div>
                       {s.project?.title && <div style={{ fontSize: '11px', color: '#64748b' }}>{s.project.title}</div>}
                     </td>
+                    <td style={{ ...td, whiteSpace: 'nowrap' }}>{s.adviser?.name || s.group?.adviser?.name || '—'}</td>
                     <td style={td}>{s.venue || '—'}</td>
                     <td style={{ ...td, minWidth: showMyRole ? undefined : '180px' }}>
                       {showMyRole

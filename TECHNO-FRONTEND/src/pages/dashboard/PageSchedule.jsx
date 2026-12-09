@@ -153,7 +153,11 @@ function PageSchedule() {
               </div>
             </div>
             {group && (
-              <div style={{ padding: '8px 10px', background: '#f8fafc', borderRadius: '8px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+              <div style={{ padding: '8px 10px', background: '#f8fafc', borderRadius: '8px', display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+                <span style={{ fontSize: '12px', color: '#334155', marginRight: '6px' }}>
+                  <span style={{ color: '#94a3b8' }}>Adviser:</span> <strong>{group.adviser?.name || 'Not assigned yet'}</strong>
+                  <span style={{ color: '#cbd5e1' }}> · </span><span style={{ color: '#94a3b8' }}>Members:</span>
+                </span>
                 {group.members?.map(m => (
                   <span key={m.id} style={{ fontSize: '11px', background: '#ede9fe', color: '#6d28d9', padding: '2px 8px', borderRadius: '20px', fontWeight: '600' }}>{m.user?.name} {m.is_leader ? '★' : ''}</span>
                 ))}
@@ -286,6 +290,9 @@ function PageSchedule() {
                   <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginBottom: '8px', fontSize: '12px', color: '#475569' }}>
                     <span><Icon name="clock" /> {timeRange(s)}</span>
                     <span><Icon name="map-pin" /> {s.venue || 'No room'}</span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#475569', marginBottom: '4px' }}>
+                    <span style={{ color: '#94a3b8' }}>Adviser:</span> <strong>{s.adviser?.name || s.group?.adviser?.name || 'Not assigned'}</strong>
                   </div>
                   <div style={{ fontSize: '12px', color: '#475569', marginBottom: '8px' }}>
                     {(s.panel || []).length > 0 ? (
