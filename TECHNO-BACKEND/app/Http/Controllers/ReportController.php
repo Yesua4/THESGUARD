@@ -6,6 +6,7 @@ use App\Models\Contribution;
 use App\Models\DefenseSchedule;
 use App\Models\Document;
 use App\Models\Evaluation;
+use App\Models\EvaluationCriteriaSet;
 use App\Models\Group;
 use App\Models\Project;
 use App\Models\ProjectMember;
@@ -214,6 +215,73 @@ class ReportController extends Controller {
                 'date'         => $d->created_at?->toDateString(),
             ]);
         return response()->json($rows);
+    }
+
+    // Individual student evaluation report (panel recommendation 25): one row
+    // per student per defense, with each panelist's individual score, the
+    // average across panelists, and the average per criterion.
+    public function individualEvaluations(Request $request) {
+        $user = $this->viewer($request);
+        $projectIds = $this->projectScope($request, $user)->pluck('id');
+        $evaluations = Evaluation::with('panelist:id,name', 'schedule.panel', 'project:id,title,group_id', 'project.group:id,group_name,section', 'project.members.user:id,name,role')
+            ->whereIn('project_id', $projectIds)
+            ->when($request->query('defense_type'), fn ($q, $t) => $q->whereHas('schedule', fn ($s) => $s->where('defense_type', $t)))
+            ->get();
+
+        $rows = collect();
+        foreach ($evaluations->groupBy(fn ($e) => $e->project_id . '|' . $e->defense_schedule_id) as $evals) {
+            $first    = $evals->first();
+            $project  = $first->project;
+            $schedule = $first->schedule;
+            $criteria = $first->criteria['individual'] ?? EvaluationCriteriaSet::DEFAULT['individual'];
+
+            $students = ($project?->members ?? collect())
+                ->filter(fn ($m) => $m->user?->role === 'student')
+                ->mapWithKeys(fn ($m) => [(int) $m->user_id => ['name' => $m->user->name, 'is_leader' => (bool) $m->is_leader]]);
+            // Anyone graded but no longer listed as a member still shows.
+            foreach ($evals as $e) {
+                foreach ($e->individual_scores ?? [] as $r) {
+                    $uid = (int) ($r['user_id'] ?? 0);
+                    if ($uid && !$students->has($uid)) $students->put($uid, ['name' => $r['name'] ?? 'Unknown', 'is_leader' => false]);
+                }
+            }
+
+            foreach ($students as $uid => $info) {
+                $scores = $evals->map(function ($e) use ($uid, $schedule) {
+                    $r = collect($e->individual_scores ?? [])->firstWhere('user_id', $uid);
+                    return $r ? [
+                        'panelist'   => $e->panelist?->name,
+                        'panel_role' => $schedule?->panel->firstWhere('user_id', $e->panelist_id)?->role,
+                        'total'      => (float) ($r['total'] ?? 0),
+                        'scores'     => $r['scores'] ?? collect($r)->only(array_column($e->criteria['individual'] ?? EvaluationCriteriaSet::DEFAULT['individual'], 'key'))->all(),
+                    ] : null;
+                })->filter()->values();
+
+                $byCriterion = collect($criteria)->map(fn ($c) => [
+                    'label'   => $c['label'],
+                    'max'     => $c['max'],
+                    'average' => $scores->isNotEmpty() ? round($scores->avg(fn ($s) => (float) ($s['scores'][$c['key']] ?? 0)), 2) : null,
+                ])->values();
+
+                $rows->push([
+                    'student'       => $info['name'],
+                    'is_leader'     => $info['is_leader'],
+                    'group'         => $project?->group?->group_name,
+                    'section'       => $project?->group?->section,
+                    'project'       => $project?->title,
+                    'defense_type'  => $schedule?->defense_type,
+                    'date'          => self::day($schedule?->defense_date),
+                    'panel_size'    => $schedule?->panel->count() ?: $evals->count(),
+                    'graded_by'     => $scores->count(),
+                    'panel_scores'  => $scores->map(fn ($s) => ['panelist' => $s['panelist'], 'panel_role' => $s['panel_role'], 'total' => $s['total']])->all(),
+                    'average'       => $scores->isNotEmpty() ? round($scores->avg('total'), 2) : null,
+                    'criteria'      => $byCriterion->all(),
+                    'panel_verdict' => $schedule?->verdict,
+                ]);
+            }
+        }
+
+        return response()->json($rows->sortBy([['project', 'asc'], ['date', 'asc'], ['student', 'asc']])->values());
     }
 
     // Panel evaluation results: one row per panelist per defense.

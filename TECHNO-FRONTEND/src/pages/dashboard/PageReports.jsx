@@ -115,6 +115,33 @@ const REPORTS = {
         ['Failed', results.filter(v => v === 'failed').length], ['Still waiting', results.filter(v => !v).length]]
     },
   },
+  individual: {
+    name: 'Individual Student Evaluation Report', path: '/reports/individual-evaluations', filters: ['defense_type'],
+    note: "Each student's individual grade per defense: every panelist's score, the average across panelists, and the average per criterion.",
+    cols: [
+      { h: 'Student', v: r => r.student + (r.is_leader ? ' (leader)' : ''), r: r => <>{strong(r.student)}{r.is_leader && <span style={{ fontSize: '10px', color: '#b45309', fontWeight: 700 }}> · Leader</span>}</> },
+      { h: 'Group', v: r => dash(r.group) },
+      { h: 'Section', v: r => dash(r.section) },
+      { h: 'Project', w: 200, v: r => dash(r.project) },
+      { h: 'Defense', v: r => DEFENSE_TYPE_LABEL[r.defense_type] || '—' },
+      { h: 'Date', v: r => fmtDate(r.date), r: r => <span style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.date)}</span> },
+      { h: 'Panel Scores', v: r => r.panel_scores.length ? r.panel_scores.map(p => `${dash(p.panelist)}: ${p.total}`).join('; ') : 'Not graded yet',
+        r: r => r.panel_scores.length
+          ? r.panel_scores.map((p, i) => <div key={i} style={{ whiteSpace: 'nowrap' }}><span style={{ color: '#94a3b8' }}>{dash(p.panelist)}:</span> {p.total}</div>)
+          : <span style={{ fontSize: '11px', color: '#94a3b8' }}>Not graded yet</span> },
+      { h: 'Graded By', v: r => `${r.graded_by} of ${r.panel_size}` },
+      { h: 'Average (of 100)', v: r => dash(r.average), r: r => r.average == null ? '—' : <span style={{ fontWeight: 800, color: '#0a1f44' }}>{r.average}</span> },
+      { h: 'Per Criterion (avg.)', w: 220, v: r => r.criteria.map(c => `${c.label}: ${c.average ?? '—'}/${c.max}`).join('; '),
+        r: r => r.criteria.map(c => <div key={c.label} style={{ fontSize: '11px', whiteSpace: 'nowrap' }}><span style={{ color: '#64748b' }}>{c.label}:</span> <b>{c.average ?? '—'}</b>/{c.max}</div>) },
+      { h: 'Panel Result', v: r => r.panel_verdict ? verdictText(r.panel_verdict) : 'Waiting for all panelists', r: r => r.panel_verdict ? pill(verdictText(r.panel_verdict), verdictStyle(r.panel_verdict)) : <span style={{ fontSize: '11px', color: '#94a3b8' }}>Waiting for all panelists</span> },
+    ],
+    summary: rows => {
+      const graded = rows.filter(r => r.average != null)
+      const avg = graded.length ? Math.round(graded.reduce((t, r) => t + r.average, 0) / graded.length * 10) / 10 : '—'
+      return [['Students', new Set(rows.map(r => r.student + '|' + r.project)).size], ['Defense grades', rows.length],
+        ['Not graded yet', rows.length - graded.length], ['Overall average', avg]]
+    },
+  },
   contributions: {
     name: 'Member Contributions Report', path: '/reports/contributions', filters: [],
     note: "Each student's share of their own group's student activity (uploads, revisions, replies, tasks). Adviser and instructor actions are not counted.",

@@ -48,6 +48,7 @@ class ReportTest extends TestCase
             Sanctum::actingAs(User::factory()->role($role)->school($this->school->id)->create());
             $this->getJson('/api/reports/projects')->assertStatus(403);
             $this->getJson('/api/reports/evaluations')->assertStatus(403);
+            $this->getJson('/api/reports/individual-evaluations')->assertStatus(403);
         }
         Sanctum::actingAs($this->admin);
         $this->getJson('/api/reports/projects')->assertOk();
@@ -114,6 +115,37 @@ class ReportTest extends TestCase
         $this->getJson('/api/reports/evaluations')->assertOk()->assertJsonCount(1)
             ->assertJsonPath('0.panelist', 'Paul Panel')->assertJsonPath('0.individual_avg', 85)
             ->assertJsonPath('0.verdict', 'passed_with_revisions')->assertJsonPath('0.defense_type', 'outline');
+    }
+
+    public function test_individual_report_gives_each_student_their_panel_scores_and_average(): void
+    {
+        [$g, $p, $a, $b] = $this->groupWithProject('BSIT 4A');
+        $p1 = User::factory()->role('panelist')->school($this->school->id)->create(['name' => 'Paul Panel']);
+        $p2 = User::factory()->role('panelist')->school($this->school->id)->create(['name' => 'Pia Panel']);
+        $outline = DefenseSchedule::create(['group_id' => $g->id, 'adviser_id' => $this->adviser->id, 'project_id' => $p->id, 'defense_type' => 'outline', 'defense_date' => '2026-12-01', 'defense_time' => '13:00', 'start_time' => '13:00', 'end_time' => '15:00', 'status' => 'completed', 'verdict' => 'passed']);
+        $criteria = ['individual' => [['key' => 'mastery', 'label' => 'Mastery', 'max' => 60], ['key' => 'delivery', 'label' => 'Delivery', 'max' => 40]], 'group' => []];
+        $row = fn (User $s, float $m, float $d) => ['user_id' => $s->id, 'name' => $s->name, 'scores' => ['mastery' => $m, 'delivery' => $d], 'total' => $m + $d];
+        Evaluation::create(['project_id' => $p->id, 'panelist_id' => $p1->id, 'defense_schedule_id' => $outline->id, 'criteria' => $criteria,
+            'individual_scores' => [$row($a, 50, 30), $row($b, 40, 30)], 'verdict' => 'passed']);
+        Evaluation::create(['project_id' => $p->id, 'panelist_id' => $p2->id, 'defense_schedule_id' => $outline->id, 'criteria' => $criteria,
+            'individual_scores' => [$row($a, 54, 36)], 'verdict' => 'passed']);
+
+        Sanctum::actingAs($this->admin);
+        $rows = collect($this->getJson('/api/reports/individual-evaluations')->assertOk()->assertJsonCount(2)->json())->keyBy('student');
+
+        $mine = $rows[$a->name];
+        $this->assertSame(2, $mine['graded_by']);
+        $this->assertEquals(85, $mine['average']);           // (80 + 90) / 2
+        $this->assertEquals(52, $mine['criteria'][0]['average']);
+        $this->assertEquals(33, $mine['criteria'][1]['average']);
+        $this->assertEqualsCanonicalizing(['Paul Panel', 'Pia Panel'], array_column($mine['panel_scores'], 'panelist'));
+        $this->assertSame(1, $rows[$b->name]['graded_by']);
+        $this->assertEquals(70, $rows[$b->name]['average']);
+
+        // Another school's admin sees none of it.
+        $other = School::create(['name' => 'Other', 'slug' => 'oth', 'email' => 'o@o.com']);
+        Sanctum::actingAs(User::factory()->role('admin')->school($other->id)->create());
+        $this->getJson('/api/reports/individual-evaluations')->assertOk()->assertJsonCount(0);
     }
 
     public function test_year_list_only_holds_real_academic_years(): void
