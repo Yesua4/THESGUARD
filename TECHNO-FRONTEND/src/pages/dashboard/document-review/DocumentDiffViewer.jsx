@@ -32,7 +32,7 @@ export default function DocumentDiffViewer({ oldDocument, newDocument, onClose }
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(10,31,68,0.35)', zIndex: 60, display: 'flex', alignItems: 'stretch', justifyContent: 'flex-end' }}>
-      <div style={{ width: 'min(900px, 96vw)', height: '100vh', background: '#fff', boxShadow: '-8px 0 32px rgba(0,0,0,0.12)', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ width: 'min(900px, 96vw)', height: '100dvh', background: '#fff', boxShadow: '-8px 0 32px rgba(0,0,0,0.12)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ background: 'linear-gradient(135deg,#0a1f44,#1040a0)', padding: '16px 22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
           <div>
             <div style={{ fontSize: '10px', color: 'rgba(255,255,255,0.5)', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Version Comparison</div>

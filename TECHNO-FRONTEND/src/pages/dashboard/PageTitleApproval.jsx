@@ -132,7 +132,7 @@ function PageTitleApproval() {
     <div>
       {selected && (
         <div style={{ position:'fixed', inset:0, background:'rgba(10,31,68,0.35)', zIndex:50, display:'flex', alignItems:'flex-start', justifyContent:'flex-end' }}>
-          <div style={{ width:'min(500px, 96vw)', height:'100vh', background:'#fff', overflowY:'auto', boxShadow:'-8px 0 32px rgba(0,0,0,0.12)' }}>
+          <div style={{ width:'min(500px, 96vw)', height:'100dvh', background:'#fff', overflowY:'auto', boxShadow:'-8px 0 32px rgba(0,0,0,0.12)' }}>
 
             {/* Panel header */}
             <div style={{ background:'linear-gradient(135deg,#0a1f44,#1040a0)', padding:'20px' }}>
@@ -189,26 +189,28 @@ function PageTitleApproval() {
             </div>
 
             {/* Actions */}
+            {/* Decision bar: pinned to the bottom of the panel so Approve and
+                Reject are always reachable, also on phones. */}
             {selected.title_status === 'pending' && (
-              <>
-                <div style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc' }}>
-                  <div style={panelLabelStyle}>Feedback / Remarks</div>
-                  <textarea
-                    value={feedback}
-                    onChange={e => setFeedback(e.target.value)}
-                    style={{ ...inputStyle, height:'90px', resize:'none' }}
-                    placeholder="Write remarks to the student. Required if rejecting."
-                  />
-                </div>
-                <div style={{ padding:'16px 20px', display:'flex', gap:'10px' }}>
-                  <button onClick={() => approve(selected.id)} disabled={saving} style={{ flex:1, padding:'11px', borderRadius:'8px', border:'none', background:'linear-gradient(135deg,#059669,#047857)', color:'#fff', fontSize:'13px', fontWeight:'700', cursor:saving?'not-allowed':'pointer' }}>
-                    {saving ? 'Saving...' : '✓ Approve for Title Defense'}
+              <div style={{ position:'sticky', bottom:0, zIndex:1, background:'#fff', borderTop:'1px solid #e2e8f0', boxShadow:'0 -6px 16px rgba(10,31,68,0.06)', padding:'12px 16px calc(12px + env(safe-area-inset-bottom))' }}>
+                <label htmlFor="ta-feedback" style={panelLabelStyle}>Remarks to the group <span style={{ textTransform:'none', fontWeight:500, letterSpacing:0 }}>(required to reject)</span></label>
+                <textarea
+                  id="ta-feedback"
+                  value={feedback}
+                  onChange={e => setFeedback(e.target.value)}
+                  rows={2}
+                  style={{ ...inputStyle, resize:'vertical', fontSize:'16px', minHeight:'52px' }}
+                  placeholder="e.g. Good topic; narrow the scope to one department."
+                />
+                <div style={{ display:'flex', gap:'8px', marginTop:'10px', flexWrap:'wrap' }}>
+                  <button type="button" onClick={() => approve(selected.id)} disabled={saving} style={{ flex:'1 1 150px', minHeight:'44px', padding:'10px', borderRadius:'8px', border:'none', background: saving ? '#cbd5e1' : 'linear-gradient(135deg,#059669,#047857)', color:'#fff', fontSize:'14px', fontWeight:'700', cursor:saving?'not-allowed':'pointer', touchAction:'manipulation' }}>
+                    {saving ? 'Saving...' : '✓ Approve for title defense'}
                   </button>
-                  <button onClick={() => reject(selected.id)} disabled={saving} style={{ flex:1, padding:'11px', borderRadius:'8px', border:'none', background:'linear-gradient(135deg,#dc2626,#b91c1c)', color:'#fff', fontSize:'13px', fontWeight:'700', cursor:saving?'not-allowed':'pointer' }}>
-                    ✕ Reject Title
+                  <button type="button" onClick={() => reject(selected.id)} disabled={saving} style={{ flex:'1 1 110px', minHeight:'44px', padding:'10px', borderRadius:'8px', border:'1.5px solid #fecdd3', background:'#fff1f2', color:'#be123c', fontSize:'14px', fontWeight:'700', cursor:saving?'not-allowed':'pointer', touchAction:'manipulation' }}>
+                    ✕ Reject
                   </button>
                 </div>
-              </>
+              </div>
             )}
             {selected.title_status !== 'pending' && (
               <div style={{ padding:'14px 20px' }}>

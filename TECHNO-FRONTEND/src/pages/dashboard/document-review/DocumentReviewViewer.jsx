@@ -297,7 +297,7 @@ export default function DocumentReviewViewer({ document, onClose, statusActions 
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', alignItems: 'stretch' }}>
-      <div style={{ width: '100vw', height: '100vh', background: '#fff', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ width: '100vw', height: '100dvh', background: '#fff', display: 'flex', flexDirection: 'column' }}>
         {/* Header */}
         <div style={{ background: 'linear-gradient(135deg,#0a1f44,#1040a0)', padding: '16px 22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
           <div>
