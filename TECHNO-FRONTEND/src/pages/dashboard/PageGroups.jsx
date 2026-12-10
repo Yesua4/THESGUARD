@@ -208,13 +208,26 @@ function PageGroups() {
             </div>
 
             <div style={{ padding:'14px 20px', borderBottom:'1px solid #f8fafc' }}>
-              <div style={{ fontSize:'10px', fontWeight:'700', color:'#94a3b8', letterSpacing:'0.1em', textTransform:'uppercase', marginBottom:'8px' }}>Projects</div>
-              {selectedGroup.projects?.length > 0 ? selectedGroup.projects.map(p => (
-                <div key={p.id} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'8px 0', borderBottom:'1px solid #f8fafc' }}>
-                  <div style={{ fontSize:'13px', color:'#0a1f44' }}>{p.title}</div>
-                  <span style={{ fontSize:'11px', padding:'2px 8px', borderRadius:'20px', fontWeight:'600', background: p.title_status==='approved'?'#d1fae5':p.title_status==='rejected'?'#fee2e2':'#fef3c7', color: p.title_status==='approved'?'#065f46':p.title_status==='rejected'?'#9f1239':'#92400e' }}>{p.title_status}</span>
-                </div>
-              )) : <div style={{ fontSize:'13px', color:'#94a3b8' }}>No projects submitted yet.</div>}
+              {/* Approved titles only; pending and rejected ones live in Title Approval. */}
+              {(() => {
+                const all = selectedGroup.projects || []
+                const approved = all.filter(p => p.title_status === 'approved').sort((a, b) => Number(b.is_final_title) - Number(a.is_final_title))
+                const other = all.length - approved.length
+                return (
+                  <>
+                    <div style={{ fontSize:'10px', fontWeight:'700', color:'#94a3b8', letterSpacing:'0.1em', textTransform:'uppercase', marginBottom:'8px' }}>Approved titles</div>
+                    {approved.length > 0 ? approved.map(p => (
+                      <div key={p.id} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', gap:'8px', padding:'8px 0', borderBottom:'1px solid #f8fafc' }}>
+                        <div style={{ fontSize:'13px', color:'#0a1f44' }}>{p.title}</div>
+                        <span style={{ fontSize:'11px', padding:'2px 8px', borderRadius:'20px', fontWeight:'600', flexShrink:0, ...(p.is_final_title ? { background:'#ede9fe', color:'#5b21b6' } : p.status === 'archived' ? { background:'#f1f5f9', color:'#64748b' } : { background:'#d1fae5', color:'#065f46' }) }}>
+                          {p.is_final_title ? 'Final title' : p.status === 'archived' ? 'Not chosen' : 'For title defense'}
+                        </span>
+                      </div>
+                    )) : <div style={{ fontSize:'13px', color:'#94a3b8' }}>No approved title yet.</div>}
+                    {other > 0 && <div style={{ fontSize:'11px', color:'#94a3b8', marginTop:'6px' }}>{other} pending or rejected title{other === 1 ? '' : 's'} not shown — see Title Approval.</div>}
+                  </>
+                )
+              })()}
             </div>
 
             {user?.role === 'instructor' && (

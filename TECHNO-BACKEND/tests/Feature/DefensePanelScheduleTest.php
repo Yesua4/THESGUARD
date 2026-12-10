@@ -48,7 +48,7 @@ class DefensePanelScheduleTest extends TestCase
     private function schedule(Group $g, array $extra)
     {
         Sanctum::actingAs($this->instructor);
-        return $this->postJson('/api/schedules', array_merge([
+        return $this->postSchedule(array_merge([
             'group_id' => $g->id, 'defense_type' => 'title', 'defense_date' => '2026-07-31',
             'start_time' => '13:00', 'end_time' => '14:00', 'venue' => 'Comlab 1',
         ], $extra));

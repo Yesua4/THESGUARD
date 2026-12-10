@@ -36,7 +36,7 @@ class ScheduleAdviserTest extends TestCase
     private function schedule(): DefenseSchedule
     {
         Sanctum::actingAs($this->instructor);
-        $id = $this->postJson('/api/schedules', [
+        $id = $this->postSchedule([
             'group_id' => $this->group->id, 'defense_type' => 'title', 'defense_date' => '2026-11-20',
             'start_time' => '08:00', 'end_time' => '09:00', 'venue' => 'AB 3-1',
         ])->assertStatus(201)->json('id');

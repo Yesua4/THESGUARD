@@ -223,23 +223,41 @@ class ScheduleController extends Controller {
         $existing = !empty($data['schedule_id']) ? DefenseSchedule::find($data['schedule_id']) : null;
         $r = $this->resolve($request, $data, $existing);
 
-        // Not a blocker -- just a reminder that defenses follow a recommendation.
-        $warnings = [];
-        $group = Group::find($r['group_id']);
-        if ($group && $r['type'] && $group->recommended_for !== $r['type']) {
-            $label = DefenseSchedule::TYPE_LABELS[$r['type']];
-            $warnings[] = $group->recommended_for
-                ? "{$group->group_name} is recommended for the " . DefenseSchedule::TYPE_LABELS[$group->recommended_for] . ", not the {$label}."
-                : "{$group->group_name} hasn't been recommended for the {$label} yet.";
-        }
+        // A group that isn't recommended for this defense can't be scheduled
+        // (shown in the form before saving; enforced on save).
+        $blockers = array_filter([$this->notRecommendedReason($r['group_id'], $r['type'])]);
 
-        return response()->json(['conflicts' => $this->conflictsFor($request, $r, $existing?->id), 'warnings' => $warnings]);
+        return response()->json(['conflicts' => $this->conflictsFor($request, $r, $existing?->id), 'warnings' => [], 'blockers' => array_values($blockers)]);
+    }
+
+    // Panel recommendation (pre-deployment defense): only a group officially
+    // recommended for this defense can be scheduled for it. For the title
+    // defense, approving a title "for title defense" also counts.
+    private function notRecommendedReason(int $groupId, ?string $type): ?string {
+        $group = Group::find($groupId);
+        if (!$group) return null;
+        if ($type && $group->recommended_for === $type) return null;
+        if (!$type && $group->recommended_for) return null;
+        if ($type === 'title' && \App\Models\Project::where('group_id', $groupId)->where('title_status', 'approved')->exists()) return null;
+
+        $label = $type ? (DefenseSchedule::TYPE_LABELS[$type] ?? 'defense') : 'a defense';
+        $how = 'Its adviser or instructor recommends it first (Manage Groups → the group → Recommended for).';
+        return $group->recommended_for
+            ? "{$group->group_name} is recommended for the " . DefenseSchedule::TYPE_LABELS[$group->recommended_for] . ", not the {$label}. {$how}"
+            : "{$group->group_name} hasn't been recommended for the {$label} yet. {$how}";
+    }
+
+    private function assertRecommended(int $groupId, ?string $type): void {
+        if ($reason = $this->notRecommendedReason($groupId, $type)) {
+            abort(response()->json(['message' => $reason, 'errors' => ['group_id' => [$reason]]], 422));
+        }
     }
 
     public function store(Request $request) {
         $this->assertCanManageSchedules($request);
         $data = $request->validate($this->rules(true));
         $r = $this->resolve($request, $data, null);
+        $this->assertRecommended($r['group_id'], $r['type']);
 
         if ($conflicts = $this->conflictsFor($request, $r, null)) return $this->conflictResponse($conflicts);
 
@@ -296,6 +314,10 @@ class ScheduleController extends Controller {
         $schedule = DefenseSchedule::findOrFail($id);
         $data = $request->validate($this->rules(false));
         $r = $this->resolve($request, $data, $schedule);
+        // Moving a defense to another group or type needs that recommendation too.
+        if ((int) $r['group_id'] !== (int) $schedule->group_id || $r['type'] !== $schedule->defense_type) {
+            $this->assertRecommended($r['group_id'], $r['type']);
+        }
 
         if ($conflicts = $this->conflictsFor($request, $r, $schedule->id)) return $this->conflictResponse($conflicts);
 

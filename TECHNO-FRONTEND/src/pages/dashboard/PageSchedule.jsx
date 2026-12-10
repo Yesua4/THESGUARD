@@ -29,6 +29,7 @@ function PageSchedule() {
   const [saving, setSaving]       = useState(false)
   const [conflicts, setConflicts] = useState(null)   // null = not checked yet
   const [warnings, setWarnings]   = useState([])
+  const [blockers, setBlockers]   = useState([])
   const [checking, setChecking]   = useState(false)
   const [panelists, setPanelists] = useState([])
   const [rooms, setRooms]         = useState([])
@@ -73,7 +74,7 @@ function PageSchedule() {
     setChecking(true)
     const t = setTimeout(() => {
       api.post('/schedules/check', { ...form, panel: panelPayload })
-        .then(res => { setConflicts(res.data.conflicts); setWarnings(res.data.warnings || []) })
+        .then(res => { setConflicts(res.data.conflicts); setWarnings(res.data.warnings || []); setBlockers(res.data.blockers || []) })
         .catch(() => setConflicts(null))
         .finally(() => setChecking(false))
     }, 400)
@@ -81,8 +82,21 @@ function PageSchedule() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkKey])
 
+  // Only a group recommended for this defense can be scheduled (panel
+  // recommendation). For the title defense, a title approved for it counts.
+  const recommendedOk = g => g && (g.recommended_for === form.defense_type
+    || (form.defense_type === 'title' && (g.projects || []).some(p => p.title_status === 'approved')))
+  const notRecommended = !!group && !recommendedOk(group)
+  const recommendationNote = !group ? null : notRecommended
+    ? (group.recommended_for
+      ? `${group.group_name} is recommended for the ${defenseLabel(group.recommended_for, researchTypeOf(group))}, not the ${defenseLabel(form.defense_type, researchTypeOf(group))}.`
+      : `${group.group_name} hasn't been recommended for the ${defenseLabel(form.defense_type, researchTypeOf(group))} yet.`)
+    : null
+  const blocked = notRecommended || blockers.length > 0
+
   const submit = async e => {
     e.preventDefault()
+    if (blocked) { showToast(recommendationNote || blockers[0]); return }
     if (form.end_time <= form.start_time) { showToast('The end time must be after the start time.'); return }
     setSaving(true)
     try {
@@ -141,7 +155,7 @@ function PageSchedule() {
                 <label style={labelStyle} htmlFor="sch-group">Group</label>
                 <select id="sch-group" value={form.group_id} onChange={e => chooseGroup(e.target.value)} required style={inputStyle}>
                   <option value="">Choose a group...</option>
-                  {groups.map(g => <option key={g.id} value={g.id}>{g.group_name}{g.section ? ` — ${g.section}` : ''}</option>)}
+                  {groups.map(g => <option key={g.id} value={g.id}>{g.group_name}{g.section ? ` — ${g.section}` : ''}{g.recommended_for ? ` (recommended: ${defenseLabel(g.recommended_for, researchTypeOf(g))})` : ' (not recommended yet)'}</option>)}
                 </select>
               </div>
               <div>
@@ -228,6 +242,14 @@ function PageSchedule() {
               )}
             </div>
 
+            {(notRecommended || blockers.length > 0) && (
+              <div role="alert" style={{ background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '10px', padding: '10px 14px', fontSize: '12px', color: '#9f1239' }}>
+                <div style={{ fontWeight: 700, marginBottom: '2px' }}>This group can't be scheduled for this defense yet</div>
+                <div>{recommendationNote || blockers[0]}</div>
+                <div style={{ marginTop: '4px', color: '#be123c' }}>Its adviser or instructor recommends it first: Manage Groups → the group → Recommended for.</div>
+              </div>
+            )}
+
             {ready && warnings.length > 0 && (
               <div role="status" style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '10px 14px', fontSize: '12px', color: '#92400e' }}>
                 {warnings.map((w, i) => <div key={i}>ⓘ {w}</div>)}
@@ -250,7 +272,7 @@ function PageSchedule() {
               <div style={{ fontSize: '12px', color: '#065f46', fontWeight: 600 }}>✓ No conflicts with other defenses.</div>
             ) : null)}
 
-            <button type="submit" disabled={saving || (conflicts && conflicts.length > 0)} style={{ padding: '11px', borderRadius: '8px', border: 'none', background: saving || (conflicts && conflicts.length > 0) ? '#cbd5e1' : 'linear-gradient(135deg,#0a1f44,#1040a0)', color: '#fff', fontSize: '13px', fontWeight: '700', cursor: saving ? 'not-allowed' : 'pointer' }}>
+            <button type="submit" disabled={saving || blocked || (conflicts && conflicts.length > 0)} style={{ padding: '11px', borderRadius: '8px', border: 'none', background: saving || blocked || (conflicts && conflicts.length > 0) ? '#cbd5e1' : 'linear-gradient(135deg,#0a1f44,#1040a0)', color: '#fff', fontSize: '13px', fontWeight: '700', cursor: saving ? 'not-allowed' : 'pointer' }}>
               {saving ? 'Saving...' : 'Confirm Schedule'}
             </button>
           </form>

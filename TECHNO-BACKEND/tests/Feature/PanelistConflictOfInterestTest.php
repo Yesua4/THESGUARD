@@ -19,7 +19,7 @@ class PanelistConflictOfInterestTest extends TestCase
         $group = Group::create(['group_name' => 'Group 1', 'adviser_id' => $adviser->id]);
 
         Sanctum::actingAs($adviser);
-        $response = $this->postJson('/api/schedules', [
+        $response = $this->postSchedule([
             'group_id' => $group->id,
             'defense_date' => '2026-08-10',
             'defense_time' => '10:00',
@@ -40,7 +40,7 @@ class PanelistConflictOfInterestTest extends TestCase
         GroupMember::create(['group_id' => $group->id, 'user_id' => $student->id, 'is_leader' => true]);
 
         Sanctum::actingAs($adviser);
-        $response = $this->postJson('/api/schedules', [
+        $response = $this->postSchedule([
             'group_id' => $group->id,
             'defense_date' => '2026-08-10',
             'defense_time' => '10:00',
@@ -59,7 +59,7 @@ class PanelistConflictOfInterestTest extends TestCase
         $group = Group::create(['group_name' => 'Group 1', 'adviser_id' => $adviser->id]);
 
         Sanctum::actingAs($adviser);
-        $this->postJson('/api/schedules', [
+        $this->postSchedule([
             'group_id' => $group->id,
             'defense_date' => '2026-08-10',
             'defense_time' => '10:00',

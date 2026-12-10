@@ -78,17 +78,42 @@ class GroupRecommendationTest extends TestCase
         $this->getJson('/api/projects')->assertOk()->assertJsonPath('0.group.recommended_for', 'outline');
     }
 
-    public function test_scheduling_a_defense_without_a_recommendation_warns_but_does_not_block(): void
+    // Panel recommendation (pre-deployment defense): a group that hasn't been
+    // officially recommended for a defense can't be scheduled for it.
+    public function test_scheduling_requires_a_recommendation_for_that_defense(): void
     {
         $instructor = User::factory()->role('instructor')->school($this->school->id)->create();
         Sanctum::actingAs($instructor);
-        $payload = ['group_id' => $this->group->id, 'defense_type' => 'outline', 'defense_date' => '2026-08-01', 'start_time' => '09:00', 'end_time' => '10:00'];
+        $payload = ['group_id' => $this->group->id, 'defense_type' => 'outline', 'defense_date' => '2026-08-01', 'start_time' => '09:00', 'end_time' => '11:00'];
 
-        $warnings = $this->postJson('/api/schedules/check', $payload)->assertOk()->json('warnings');
-        $this->assertStringContainsString("hasn't been recommended for the Outline Defense", implode(' ', $warnings));
-        $this->postJson('/api/schedules', $payload)->assertStatus(201);
+        // Not recommended: the form is told, and saving is refused.
+        $blockers = $this->postJson('/api/schedules/check', $payload)->assertOk()->json('blockers');
+        $this->assertStringContainsString("hasn't been recommended for the Outline Defense", implode(' ', $blockers));
+        $this->postJson('/api/schedules', $payload)->assertStatus(422)->assertJsonValidationErrors('group_id');
 
+        // Recommended for a different defense: still refused.
+        $this->group->update(['recommended_for' => 'final']);
+        $this->postJson('/api/schedules', $payload)->assertStatus(422);
+
+        // Recommended for this one: allowed.
         $this->group->update(['recommended_for' => 'outline']);
-        $this->assertSame([], $this->postJson('/api/schedules/check', array_merge($payload, ['defense_date' => '2026-08-02']))->json('warnings'));
+        $this->assertSame([], $this->postJson('/api/schedules/check', $payload)->json('blockers'));
+        $id = $this->postJson('/api/schedules', $payload)->assertStatus(201)->json('id');
+
+        // Changing that defense into one the group isn't recommended for is refused.
+        $this->putJson("/api/schedules/{$id}", ['defense_type' => 'final'])->assertStatus(422);
+        $this->assertDatabaseHas('defense_schedules', ['id' => $id, 'defense_type' => 'outline']);
+    }
+
+    public function test_a_title_approved_for_title_defense_counts_as_recommended_for_it(): void
+    {
+        Sanctum::actingAs(User::factory()->role('instructor')->school($this->school->id)->create());
+        $payload = ['group_id' => $this->group->id, 'defense_type' => 'title', 'defense_date' => '2026-08-03', 'start_time' => '09:00', 'end_time' => '10:00'];
+
+        $p = Project::create(['title' => 'T', 'school_id' => $this->school->id, 'group_id' => $this->group->id, 'title_status' => 'pending']);
+        $this->postJson('/api/schedules', $payload)->assertStatus(422);
+
+        $p->update(['title_status' => 'approved']);
+        $this->postJson('/api/schedules', $payload)->assertStatus(201);
     }
 }

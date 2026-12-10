@@ -116,7 +116,7 @@ class InstituteTest extends TestCase
 
         Sanctum::actingAs($this->schoolAdmin);
         $day = 0;
-        $defense = function (Group $g, string $type) use (&$day) { return $this->postJson('/api/schedules', [
+        $defense = function (Group $g, string $type) use (&$day) { return $this->postSchedule([
             'group_id' => $g->id, 'defense_type' => $type, 'defense_date' => now()->addDays(7 + $day++)->toDateString(), 'start_time' => '09:00', 'end_time' => '10:00']); };
         $defense($thesis, 'pre_deployment')->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'Thesis groups have no pre-deployment'));
         $defense($thesis, 'outline')->assertSuccessful();

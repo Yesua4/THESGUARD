@@ -202,7 +202,7 @@ class AccessControlFixesRound2Test extends TestCase
         $student = User::factory()->role('student')->create();
 
         Sanctum::actingAs($student);
-        $this->postJson('/api/schedules', [
+        $this->postSchedule([
             'group_id' => $group->id, 'defense_date' => '2026-01-01', 'defense_time' => '10:00',
         ])->assertStatus(403);
     }
@@ -213,7 +213,7 @@ class AccessControlFixesRound2Test extends TestCase
         $group   = Group::create(['group_name' => 'G1', 'adviser_id' => $adviser->id]);
 
         Sanctum::actingAs($adviser);
-        $this->postJson('/api/schedules', [
+        $this->postSchedule([
             'group_id' => $group->id, 'defense_date' => '2026-01-01', 'defense_time' => '10:00',
         ])->assertStatus(201);
     }
@@ -222,7 +222,7 @@ class AccessControlFixesRound2Test extends TestCase
     {
         $group = Group::create(['group_name' => 'G2']);
         Sanctum::actingAs(User::factory()->role('adviser')->create());
-        $this->postJson('/api/schedules', [
+        $this->postSchedule([
             'group_id' => $group->id, 'defense_date' => '2026-01-01', 'defense_time' => '10:00',
         ])->assertStatus(403);
     }

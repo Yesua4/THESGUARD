@@ -35,7 +35,7 @@ class ScheduleMarksForDefenseTest extends TestCase
     private function schedule(string $type)
     {
         Sanctum::actingAs($this->instructor);
-        return $this->postJson('/api/schedules', [
+        return $this->postSchedule([
             'group_id' => $this->group->id, 'defense_type' => $type, 'defense_date' => '2026-11-20',
             'start_time' => '08:00', 'end_time' => '09:00', 'venue' => 'AB 3-1',
         ])->assertStatus(201);
@@ -64,7 +64,7 @@ class ScheduleMarksForDefenseTest extends TestCase
     public function test_changing_a_title_defense_into_an_outline_defense_also_marks_it(): void
     {
         $id = $this->schedule('title')->json('id');
-        $this->putJson("/api/schedules/{$id}", ['defense_type' => 'outline'])->assertOk();
+        $this->putSchedule($id, ['defense_type' => 'outline'])->assertOk();
         $this->assertSame('for_defense', $this->final->fresh()->status);
     }
 }

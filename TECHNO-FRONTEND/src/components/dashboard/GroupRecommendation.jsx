@@ -19,7 +19,20 @@ export default function GroupRecommendation({ group, canEdit, onSaved }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  // Only titles that can actually go to a defense: approved ones (the final
+  // title first). Pending and rejected titles are left out of this list.
+  const approved = (group.projects || []).filter(p => p.title_status === 'approved' && !(p.status === 'archived' && !p.is_final_title))
+    .sort((a, b) => Number(b.is_final_title) - Number(a.is_final_title))
+  const finalTitle = approved.find(p => p.is_final_title)
+  const titlesFor = type => (type === 'title' ? approved : finalTitle ? [finalTitle] : [])
+
   const save = async next => {
+    const label = next ? DEFENSE_TYPE_LABEL[next] : null
+    const titles = titlesFor(next).map(p => `• ${p.title}`).join('\n')
+    const question = next
+      ? `Recommend ${group.group_name} for the ${label}?\n\n${titles ? `Title${titlesFor(next).length > 1 ? 's' : ''}:\n${titles}\n\n` : ''}The group and its instructor will be notified, and the group can then be scheduled for this defense.`
+      : `Remove ${group.group_name}'s recommendation?\n\nThe group can't be scheduled for a defense until it's recommended again.`
+    if (!confirm(question)) { setValue(group.recommended_for || ''); return }
     setValue(next); setSaving(true); setError('')
     try {
       await api.put(`/groups/${group.id}/recommendation`, { recommended_for: next || null })
@@ -45,6 +58,21 @@ export default function GroupRecommendation({ group, canEdit, onSaved }) {
       {group.recommended_for && group.recommender && (
         <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>
           by {group.recommender.name}{group.recommended_at ? ` · ${new Date(group.recommended_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}
+        </div>
+      )}
+      {/* What goes to the recommended defense (approved titles only). */}
+      {value && (
+        <div style={{ marginTop: '8px', fontSize: '12px', color: '#334155' }}>
+          {titlesFor(value).length > 0 ? (
+            <>
+              <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '2px' }}>{value === 'title' ? 'Titles approved for the title defense:' : 'Final title:'}</div>
+              {titlesFor(value).map(p => <div key={p.id} style={{ fontWeight: 600 }}>• {p.title}</div>)}
+            </>
+          ) : (
+            <div style={{ color: '#92400e' }}>
+              {value === 'title' ? 'No title has been approved for the title defense yet (Title Approval).' : 'No final title has been set yet (Title Approval → Set as final title).'}
+            </div>
+          )}
         </div>
       )}
       {error && <div role="alert" style={{ marginTop: '6px', fontSize: '12px', color: '#9f1239' }}>{error}</div>}

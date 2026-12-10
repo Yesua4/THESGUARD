@@ -29,7 +29,7 @@ class ScheduleConflictTest extends TestCase
         ]);
 
         Sanctum::actingAs($adviser);
-        $response = $this->postJson('/api/schedules', [
+        $response = $this->postSchedule([
             'group_id' => $group2->id,
             'defense_date' => '2026-08-10',
             'defense_time' => '10:00',
@@ -59,7 +59,7 @@ class ScheduleConflictTest extends TestCase
         ]);
 
         Sanctum::actingAs($adviser);
-        $this->postJson('/api/schedules', [
+        $this->postSchedule([
             'group_id' => $group2->id,
             'defense_date' => '2026-08-10',
             'defense_time' => '13:00',
@@ -81,7 +81,7 @@ class ScheduleConflictTest extends TestCase
         ]);
 
         Sanctum::actingAs($adviser);
-        $this->putJson("/api/schedules/{$schedule->id}", ['venue' => 'Room A'])
+        $this->putSchedule($schedule->id, ['venue' => 'Room A'])
             ->assertStatus(200);
     }
 
@@ -107,7 +107,7 @@ class ScheduleConflictTest extends TestCase
         ]);
 
         Sanctum::actingAs($adviser);
-        $this->putJson("/api/schedules/{$schedule2->id}", ['defense_time' => '10:00'])
+        $this->putSchedule($schedule2->id, ['defense_time' => '10:00'])
             ->assertStatus(409);
     }
 }
