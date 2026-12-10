@@ -19,10 +19,14 @@ const STAFF = ['admin', 'instructor', 'adviser', 'panelist']
 const DEFENSE_TYPES = { title: 'Title Defense', outline: 'Outline Defense', pre_deployment: 'Pre-deployment Defense', final: 'Final Defense' }
 const PANEL_ROLES = [['chair', 'Panel Chair'], ['member1', 'Panel Member 1'], ['member2', 'Panel Member 2'], ['adviser', 'Adviser']]
 const ROLE_LABELS = { student: 'Students', adviser: 'Adviser', panelist: 'Panel', instructor: 'Capstone / Thesis Instructor', admin: 'Dean / Admin' }
+// pending -> addressed (group) -> adviser_verified (adviser checks first)
+// -> verified (the panel member who gave the comment). Panel recommendation,
+// pre-deployment defense.
 const STATUS_STYLE = {
-  pending:   { label: 'Pending',   background: '#fef3c7', color: '#92400e' },
-  addressed: { label: 'Addressed', background: '#dbeafe', color: '#1e40af' },
-  verified:  { label: 'Verified',  background: '#d1fae5', color: '#065f46' },
+  pending:          { label: 'Waiting for the group',          short: 'Pending',          background: '#fef3c7', color: '#92400e' },
+  addressed:        { label: "Waiting for adviser's check",    short: 'Adviser to check', background: '#dbeafe', color: '#1e40af' },
+  adviser_verified: { label: 'Waiting for panel verification', short: 'Panel to verify',  background: '#ede9fe', color: '#5b21b6' },
+  verified:         { label: 'Verified',                       short: 'Verified',         background: '#d1fae5', color: '#065f46' },
 }
 const TABS = [
   ['minutes', 'Defense Minutes'],
@@ -35,23 +39,48 @@ const inputStyle = { border:'1.5px solid #e2e8f0', borderRadius:'8px', padding:'
 const btn = (bg, color = '#fff') => ({ background:bg, color, border:'none', borderRadius:'8px', padding:'7px 14px', fontSize:'12px', fontWeight:'700', cursor:'pointer' })
 const formatDate = d => d ? new Date(d).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }) : ''
 
-function MinuteItemRow({ item, isStaff, canEdit, onSaved, onDelete }) {
+function MinuteItemRow({ item, minute, user, isMember, canEdit, onSaved, onDelete }) {
   const { showToast } = useToast()
   const [action, setAction] = useState(item.action_taken || '')
   const [saving, setSaving] = useState(false)
+  const [returning, setReturning] = useState(false)
+  const [note, setNote] = useState('')
   const status = STATUS_STYLE[item.status] || STATUS_STYLE.pending
+
+  const isAdmin = user.role === 'admin'
+  const isAdviser = canEdit // the group's adviser keeps the minutes (admin too)
+  const adviserComment = item.panel_role === 'adviser'
+  // The panel member who gave this comment (by role on this defense, else by name).
+  const panel = minute.schedule?.panel || []
+  const byRole = panel.find(p => p.role === item.panel_role)
+  const isPanelMember = user.role === 'panelist' && (
+    byRole ? byRole.user_id === user.id
+      : (item.panelist_name || '').trim().toLowerCase() === (user.name || '').trim().toLowerCase()
+        || (!item.panel_role && panel.some(p => p.user_id === user.id)))
 
   const save = async patch => {
     setSaving(true)
     try {
       await api.put(`/minute-items/${item.id}`, patch)
+      setReturning(false); setNote('')
       onSaved()
     } catch (err) {
       showToast(err.response?.data?.message || 'Could not update this recommendation.')
     } finally { setSaving(false) }
   }
 
-  const canEditAction = item.status !== 'verified' || isStaff
+  const groupCanAnswer = (isMember || isAdmin) && ['pending', 'addressed'].includes(item.status)
+  const canEditAction = groupCanAnswer || (isAdviser && item.status !== 'verified')
+  const adviserTurn = (isAdviser || isAdmin) && item.status === 'addressed'
+  const panelTurn = (isPanelMember || isAdmin) && item.status === 'adviser_verified'
+  const canReturn = adviserTurn || panelTurn || (isAdviser && item.status === 'adviser_verified')
+
+  // Group -> Adviser -> Panel, with who did each step.
+  const steps = [
+    ['Group', ['addressed', 'adviser_verified', 'verified'].includes(item.status), item.addresser?.name],
+    ...(adviserComment ? [] : [['Adviser', ['adviser_verified', 'verified'].includes(item.status), item.adviser_checker?.name]]),
+    [adviserComment ? 'Adviser' : 'Panel', item.status === 'verified', item.verifier?.name],
+  ]
 
   return (
     <tr style={{ borderBottom:'1px solid #f1f5f9', verticalAlign:'top' }}>
@@ -62,33 +91,61 @@ function MinuteItemRow({ item, isStaff, canEdit, onSaved, onDelete }) {
       <td style={{ padding:'10px 12px', fontSize:'12px', color:'#64748b' }}>{item.page_no || '—'}</td>
       <td style={{ padding:'10px 12px', fontSize:'12px', color:'#334155', lineHeight:'1.6', whiteSpace:'pre-line' }}>{item.comment}</td>
       <td style={{ padding:'10px 12px', fontSize:'12px', minWidth:'240px' }}>
+        {item.status === 'pending' && item.return_note && (
+          <div role="note" style={{ background:'#fff7ed', border:'1px solid #fed7aa', color:'#9a3412', borderRadius:'8px', padding:'6px 10px', marginBottom:'6px', fontSize:'11px' }}>
+            <strong>Returned:</strong> {item.return_note}
+          </div>
+        )}
         {canEditAction ? (
-          <textarea value={action} onChange={e => setAction(e.target.value)} rows={3}
+          <textarea value={action} onChange={e => setAction(e.target.value)} rows={3} aria-label="Action taken"
             placeholder="Describe what the group did to address this..."
             style={{ ...inputStyle, width:'100%', boxSizing:'border-box', resize:'vertical', fontSize:'12px' }} />
         ) : (
-          <div style={{ color:'#334155', lineHeight:'1.6', whiteSpace:'pre-line' }}>{item.action_taken}</div>
+          <div style={{ color:'#334155', lineHeight:'1.6', whiteSpace:'pre-line' }}>{item.action_taken || <span style={{ color:'#94a3b8' }}>Not answered yet.</span>}</div>
         )}
         <div style={{ display:'flex', gap:'6px', flexWrap:'wrap', marginTop:'6px' }}>
           {canEditAction && (
-            <button disabled={saving || !action.trim()} onClick={() => save({ action_taken: action, status: item.status === 'pending' ? 'addressed' : item.status })}
+            <button disabled={saving || !action.trim()} onClick={() => save({ action_taken: action, ...(groupCanAnswer && item.status === 'pending' ? { status: 'addressed' } : {}) })}
               style={{ ...btn(saving || !action.trim() ? '#cbd5e1' : 'linear-gradient(135deg,#0a1f44,#1040a0)') }}>
-              {item.status === 'pending' ? 'Save & mark addressed' : 'Save'}
+              {groupCanAnswer && item.status === 'pending' ? 'Save & send to adviser' : 'Save'}
             </button>
           )}
-          {isStaff && item.status === 'addressed' && (
-            <>
-              <button disabled={saving} onClick={() => save({ status: 'verified' })} style={btn('linear-gradient(135deg,#059669,#047857)')}>Verify</button>
-              <button disabled={saving} onClick={() => save({ status: 'pending' })} style={btn('#fff', '#b45309')}>Return</button>
-            </>
+          {adviserTurn && !adviserComment && (
+            <button disabled={saving} onClick={() => save({ status: 'adviser_verified' })} style={btn('linear-gradient(135deg,#1d4ed8,#1e40af)')}>✓ Checked — send to panel member</button>
+          )}
+          {adviserTurn && adviserComment && (
+            <button disabled={saving} onClick={() => save({ status: 'verified' })} style={btn('linear-gradient(135deg,#059669,#047857)')}>✓ Verify</button>
+          )}
+          {panelTurn && (
+            <button disabled={saving} onClick={() => save({ status: 'verified' })} style={btn('linear-gradient(135deg,#059669,#047857)')}>✓ Verify</button>
+          )}
+          {canReturn && !returning && (
+            <button disabled={saving} onClick={() => setReturning(true)} style={btn('#fff', '#b45309')}>Return to group</button>
           )}
           {canEdit && <button onClick={() => onDelete(item.id)} style={btn('#fff', '#dc2626')}>Delete</button>}
         </div>
+        {returning && (
+          <div style={{ marginTop:'6px', display:'flex', flexDirection:'column', gap:'6px' }}>
+            <input value={note} onChange={e => setNote(e.target.value)} aria-label="What the group still needs to do" autoFocus
+              placeholder="What still needs to be done? (shown to the group)" style={{ ...inputStyle, fontSize:'12px' }} />
+            <div style={{ display:'flex', gap:'6px' }}>
+              <button disabled={saving} onClick={() => save({ status: 'pending', return_note: note })} style={btn('linear-gradient(135deg,#d97706,#b45309)')}>Return</button>
+              <button onClick={() => { setReturning(false); setNote('') }} style={btn('#fff', '#475569')}>Cancel</button>
+            </div>
+          </div>
+        )}
       </td>
-      <td style={{ padding:'10px 12px' }}>
-        <span style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'700', background:status.background, color:status.color }}>{status.label}</span>
-        {item.status === 'addressed' && item.addresser && <div style={{ fontSize:'10px', color:'#94a3b8', marginTop:'4px' }}>by {item.addresser.name}</div>}
-        {item.status === 'verified' && item.verifier && <div style={{ fontSize:'10px', color:'#94a3b8', marginTop:'4px' }}>by {item.verifier.name}<br />{formatDate(item.verified_at)}</div>}
+      <td style={{ padding:'10px 12px', minWidth:'150px' }}>
+        <span style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'700', background:status.background, color:status.color, display:'inline-block' }}>{status.label}</span>
+        <ol aria-label="Verification steps" style={{ listStyle:'none', margin:'8px 0 0', padding:0, display:'flex', flexDirection:'column', gap:'3px' }}>
+          {steps.map(([label, done, who]) => (
+            <li key={label} style={{ fontSize:'10px', color: done ? '#065f46' : '#94a3b8', display:'flex', gap:'5px', alignItems:'baseline' }}>
+              <span aria-hidden="true" style={{ fontWeight:800 }}>{done ? '✓' : '○'}</span>
+              <span><strong style={{ fontWeight:700 }}>{label}</strong>{done && who ? ` · ${who}` : ''}</span>
+            </li>
+          ))}
+        </ol>
+        {item.status === 'verified' && item.verified_at && <div style={{ fontSize:'10px', color:'#94a3b8', marginTop:'2px' }}>{formatDate(item.verified_at)}</div>}
       </td>
     </tr>
   )
@@ -207,7 +264,7 @@ function MinutesTab({ project, user }) {
   if (loading) return <SkeletonCards count={3} icon={false} label="Loading minutes" />
 
   const allItems = minutes.flatMap(m => m.items || [])
-  const counts = ['pending', 'addressed', 'verified'].map(s => [s, allItems.filter(i => i.status === s).length])
+  const counts = ['pending', 'addressed', 'adviser_verified', 'verified'].map(s => [s, allItems.filter(i => i.status === s).length])
 
   return (
     <div>
@@ -215,7 +272,7 @@ function MinutesTab({ project, user }) {
         {counts.map(([s, n]) => (
           <div key={s} style={{ ...card, marginBottom:0, padding:'12px 16px', flex:1, minWidth:'140px' }}>
             <div style={{ fontSize:'22px', fontWeight:'800', color: STATUS_STYLE[s].color }}>{n}</div>
-            <div style={{ fontSize:'11px', color:'#94a3b8', fontWeight:'700', textTransform:'uppercase', letterSpacing:'0.06em' }}>{STATUS_STYLE[s].label}</div>
+            <div style={{ fontSize:'11px', color:'#94a3b8', fontWeight:'700', textTransform:'uppercase', letterSpacing:'0.06em' }}>{STATUS_STYLE[s].short}</div>
           </div>
         ))}
       </div>
@@ -242,7 +299,7 @@ function MinutesTab({ project, user }) {
       )}
       {isStaff && !isKeeper && (
         <div style={{ ...card, fontSize:'12px', color:'#64748b' }}>
-          The group's adviser writes the minutes. Panelists add their comments under <b>Panel Comments</b>; you can still verify the actions taken here.
+          The group's adviser writes the minutes and checks each action taken first. Then the panel member who gave the comment verifies it here. Panelists add new comments under <b>Panel Comments</b>.
         </div>
       )}
 
@@ -285,7 +342,7 @@ function MinutesTab({ project, user }) {
                 </thead>
                 <tbody>
                   {m.items.map(item => (
-                    <MinuteItemRow key={`${item.id}-${item.updated_at}`} item={item} isStaff={isStaff} canEdit={isKeeper} onSaved={load} onDelete={deleteItem} />
+                    <MinuteItemRow key={`${item.id}-${item.updated_at}`} item={item} minute={m} user={user} isMember={!isStaff} canEdit={isKeeper} onSaved={load} onDelete={deleteItem} />
                   ))}
                 </tbody>
               </table>

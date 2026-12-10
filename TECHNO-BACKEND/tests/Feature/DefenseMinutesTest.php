@@ -72,15 +72,18 @@ class DefenseMinutesTest extends TestCase
         $this->assertDatabaseHas('notifications', ['user_id' => $this->adviser->id, 'type' => 'minutes_addressed']);
     }
 
-    public function test_adviser_verifies_action_taken(): void
+    // The adviser checks first (then the panel member verifies; see
+    // MinutesVerificationFlowTest). Jumping straight to verified is refused.
+    public function test_adviser_checks_action_taken_but_cannot_skip_the_panel(): void
     {
         $item = $this->minuteWithItem();
         $item->update(['status' => 'addressed', 'action_taken' => 'Done.']);
 
         Sanctum::actingAs($this->adviser);
-        $this->putJson("/api/minute-items/{$item->id}", ['status' => 'verified'])
+        $this->putJson("/api/minute-items/{$item->id}", ['status' => 'verified'])->assertStatus(403);
+        $this->putJson("/api/minute-items/{$item->id}", ['status' => 'adviser_verified'])
             ->assertStatus(200)
-            ->assertJson(['status' => 'verified', 'verified_by' => $this->adviser->id]);
+            ->assertJson(['status' => 'adviser_verified', 'adviser_checked_by' => $this->adviser->id]);
     }
 
     public function test_outsider_cannot_see_or_change_minutes(): void

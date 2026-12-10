@@ -12,8 +12,12 @@ use App\Services\NotificationService;
 use Illuminate\Http\Request;
 
 // Defense minutes monitoring: panel comments per defense session and the
-// group's action taken on each one, tracked from pending -> addressed (by
-// the students) -> verified (by the panel/adviser/instructor).
+// group's action taken on each one, tracked from
+//   pending -> addressed (the group) -> adviser_verified (the adviser checks
+//   it first) -> verified (the panel member who gave the comment).
+// The adviser or the panel member can return it to the group with a note.
+// A comment the adviser gave is closed by the adviser in one step. The
+// admin may do any step.
 class DefenseMinutesController extends Controller {
     use AuthorizesDocumentAccess;
 
@@ -22,7 +26,7 @@ class DefenseMinutesController extends Controller {
     public function index(Request $request, $projectId) {
         $this->authorizeProject($request->user(), $projectId);
 
-        $minutes = DefenseMinute::with('items.addresser:id,name', 'items.verifier:id,name', 'recorder:id,name', 'schedule.panel')
+        $minutes = DefenseMinute::with('items.addresser:id,name', 'items.verifier:id,name', 'items.adviserChecker:id,name', 'recorder:id,name', 'schedule.panel')
             ->where('project_id', $projectId)
             ->orderByDesc('defense_date')
             ->orderByDesc('id')
@@ -127,7 +131,8 @@ class DefenseMinutesController extends Controller {
             'page_no'       => 'nullable|string|max:20',
             'comment'       => 'sometimes|string|max:5000',
             'action_taken'  => 'nullable|string|max:5000',
-            'status'        => 'sometimes|in:pending,addressed,verified',
+            'status'        => 'sometimes|in:' . implode(',', MinuteItem::STATUSES),
+            'return_note'   => 'nullable|string|max:1000',
         ]);
         if ($isStaff && !$isKeeper) {
             abort_unless(empty(array_intersect(['panel_role', 'panelist_name', 'panelist_role', 'page_no', 'comment'], array_keys($data))), 403, "Only the group's adviser edits the minutes; reviewers can verify actions taken.");
@@ -140,47 +145,62 @@ class DefenseMinutesController extends Controller {
 
         if (!$isStaff) {
             // Students record what they did; only reviewers edit the comment
-            // itself or sign off on it as verified.
+            // itself or sign off on it.
             abort_unless(empty(array_intersect(['panel_role', 'panelist_name', 'panelist_role', 'page_no', 'comment'], array_keys($data))), 403, 'Only reviewers can edit a panel comment.');
-            abort_if(($data['status'] ?? null) === 'verified', 403, 'Only panelists, advisers, instructors, or admins can verify an action taken.');
-            abort_if($item->status === 'verified', 403, 'This recommendation has already been verified.');
+            abort_if(in_array($data['status'] ?? null, ['adviser_verified', 'verified'], true), 403, 'Your adviser checks your action taken first, then the panel member verifies it.');
+            abort_if(in_array($item->status, ['adviser_verified', 'verified'], true), 403,
+                $item->status === 'verified' ? 'This recommendation has already been verified.' : 'Your adviser already checked this and sent it to the panel member; it can no longer be changed.');
         }
 
         $oldStatus = $item->status;
+        $next = $data['status'] ?? $oldStatus;
+        if ($next !== $oldStatus) {
+            $this->assertCanMove($user, $item, $project, $oldStatus, $next);
+        }
+        unset($data['return_note']);
         $item->fill($data);
 
-        if (isset($data['status']) && $data['status'] !== $oldStatus) {
-            if ($data['status'] === 'addressed') {
+        if ($next !== $oldStatus) {
+            if ($next === 'addressed') {
                 $item->addressed_by = $user->id;
                 $item->addressed_at = now();
-            } elseif ($data['status'] === 'verified') {
+                $item->return_note = null;
+            } elseif ($next === 'adviser_verified') {
+                $item->adviser_checked_by = $user->id;
+                $item->adviser_checked_at = now();
+            } elseif ($next === 'verified') {
+                // The adviser closing their own comment counts as their check too.
+                if (!$item->adviser_checked_by && $this->isKeeper($user, $project)) {
+                    $item->adviser_checked_by = $user->id;
+                    $item->adviser_checked_at = now();
+                }
                 $item->verified_by = $user->id;
                 $item->verified_at = now();
-            } else {
-                $item->verified_by = null;
-                $item->verified_at = null;
+            }
+            if (in_array($next, ['pending', 'addressed'], true)) {
+                // Returned (or re-opened): earlier sign-offs no longer stand.
+                $item->adviser_checked_by = $item->adviser_checked_at = null;
+                $item->verified_by = $item->verified_at = null;
+            }
+            if ($next === 'pending' && in_array($oldStatus, ['addressed', 'adviser_verified'], true)) {
+                $item->return_note = trim((string) $request->input('return_note')) ?: null;
             }
         }
         $item->save();
 
-        if (($data['status'] ?? null) === 'addressed' && $oldStatus !== 'addressed') {
+        $this->notifyMove($item, $project, $user, $oldStatus, $next, $notifications);
+
+        if ($next === 'addressed' && $oldStatus !== 'addressed') {
             Contribution::create([
                 'project_id'  => $project->id,
                 'user_id'     => $user->id,
                 'action'      => 'minutes_addressed',
                 'description' => 'Addressed panel recommendation: "' . mb_strimwidth($item->comment, 0, 120, '...') . '"',
             ]);
-            if ($project->adviser_id) {
-                $notifications->send(
-                    $project->adviser_id, 'minutes_addressed', 'Panel Recommendation Addressed',
-                    'The group working on "' . $project->title . '" marked a panel recommendation as addressed. Please review and verify it.',
-                    $project->id
-                );
-            }
         }
         $activity->broadcast($project->id, 'minutes_updated', ['minute_id' => $item->defense_minute_id]);
 
-        return response()->json($item->fresh(['addresser:id,name', 'verifier:id,name']));
+        return response()->json($item->fresh(['addresser:id,name', 'verifier:id,name', 'adviserChecker:id,name']));
     }
 
     public function destroyItem(Request $request, $id) {
@@ -239,6 +259,98 @@ class DefenseMinutesController extends Controller {
     private const ROLE_LABELS = ['chair' => 'Panel Chair', 'member1' => 'Panel Member 1', 'member2' => 'Panel Member 2', 'adviser' => 'Adviser'];
 
     // The group's adviser keeps the minutes (and the admin, who can do anything).
+    // Who may move an item from one status to another.
+    private function assertCanMove($user, MinuteItem $item, Project $project, string $from, string $to): void {
+        $isAdmin = $user->role === 'admin';
+        $isAdviser = $this->isKeeper($user, $project);
+        $isPanelMember = $this->isItemPanelMember($user, $item, $project);
+        $adviserComment = $item->panel_role === 'adviser';
+        $ok = match ($to) {
+            // The group answers (again); the adviser/admin may re-open.
+            'addressed' => in_array($from, ['pending'], true) || $isAdmin,
+            // Adviser checks the group's answer, then it goes to the panel member.
+            'adviser_verified' => $from === 'addressed' && ($isAdviser || $isAdmin) && !$adviserComment,
+            // Panel member signs off after the adviser's check; the adviser
+            // closes a comment they gave themselves.
+            'verified' => $isAdmin
+                || ($from === 'adviser_verified' && $isPanelMember)
+                || ($from === 'addressed' && $adviserComment && $isAdviser),
+            // Returned to the group by the one whose turn it is.
+            'pending' => $isAdmin
+                || ($from === 'addressed' && $isAdviser)
+                || ($from === 'adviser_verified' && ($isPanelMember || $isAdviser))
+                || ($from === 'pending'),
+            default => false,
+        };
+        if ($ok) return;
+
+        $msg = match (true) {
+            $to === 'adviser_verified' && $from !== 'addressed' => 'The group must record its action taken first.',
+            $to === 'adviser_verified' => "Only the group's adviser checks the action taken first.",
+            $to === 'verified' && $from === 'addressed' => "The adviser checks the action taken first; then the panel member verifies it.",
+            $to === 'verified' && $from !== 'adviser_verified' => 'The group must record its action taken, and the adviser check it, first.',
+            $to === 'verified' => 'Only the panel member who gave this comment verifies it.',
+            default => 'You cannot change this recommendation now.',
+        };
+        abort(403, $msg);
+    }
+
+    // The panel member who gave this comment (by panel role on that defense,
+    // else on the group's panel; older items: by name), or -- when the item
+    // has no role -- anyone on that defense's panel.
+    private function isItemPanelMember($user, MinuteItem $item, Project $project): bool {
+        $minute = $item->minute;
+        if (in_array($item->panel_role, ['chair', 'member1', 'member2'], true)) {
+            $id = $minute->defense_schedule_id
+                ? \App\Models\DefenseSchedulePanelist::where('defense_schedule_id', $minute->defense_schedule_id)->where('role', $item->panel_role)->value('user_id')
+                : null;
+            $id ??= $project->group_id ? \App\Models\GroupPanelist::where('group_id', $project->group_id)->where('role', $item->panel_role)->value('user_id') : null;
+            if ($id) return (int) $id === (int) $user->id;
+        }
+        if ($item->panelist_name && strcasecmp(trim($item->panelist_name), trim($user->name)) === 0) return true;
+        if ($item->panel_role) return false;
+        return $minute->defense_schedule_id
+            && \App\Models\DefenseSchedulePanelist::where('defense_schedule_id', $minute->defense_schedule_id)->where('user_id', $user->id)->exists();
+    }
+
+    // Tell the next person in line.
+    private function notifyMove(MinuteItem $item, Project $project, $user, string $from, string $to, NotificationService $notifications): void {
+        if ($from === $to) return;
+        $short = '"' . mb_strimwidth($item->comment, 0, 80, '...') . '"';
+        $send = fn ($ids, string $type, string $title, string $body) => collect($ids)->filter()->unique()
+            ->reject(fn ($id) => (int) $id === (int) $user->id)
+            ->each(fn ($id) => $notifications->send($id, $type, $title, $body, $project->id));
+        $adviserId = $project->adviser_id ?: ($project->group_id ? \App\Models\Group::whereKey($project->group_id)->value('adviser_id') : null);
+        $members = ProjectMember::where('project_id', $project->id)->pluck('user_id');
+
+        if ($to === 'addressed') {
+            $send([$adviserId], 'minutes_addressed', 'Action Taken: Please Check',
+                "The group working on \"{$project->title}\" recorded its action taken on {$short}. Check it before it goes to the panel member.");
+        } elseif ($to === 'adviser_verified') {
+            $panel = $this->panelMemberIds($item, $project);
+            $send($panel, 'minutes_for_verification', 'Please Verify an Action Taken',
+                "The adviser checked the action taken on your comment {$short} for \"{$project->title}\". Please verify it.");
+            $send($members, 'minutes_adviser_verified', 'Adviser Checked Your Action Taken',
+                "Your adviser checked your action taken on {$short} and sent it to the panel member for verification.");
+        } elseif ($to === 'verified') {
+            $send($members->push($adviserId), 'minutes_verified', 'Action Taken Verified',
+                "The action taken on {$short} for \"{$project->title}\" has been verified.");
+        } elseif ($to === 'pending') {
+            $send($members, 'minutes_returned', 'Action Taken Returned',
+                "Your action taken on {$short} was returned" . ($item->return_note ? ": {$item->return_note}" : '.') . ' Please revise it.');
+        }
+    }
+
+    private function panelMemberIds(MinuteItem $item, Project $project): array {
+        $sid = $item->minute->defense_schedule_id;
+        if (in_array($item->panel_role, ['chair', 'member1', 'member2'], true)) {
+            $id = $sid ? \App\Models\DefenseSchedulePanelist::where('defense_schedule_id', $sid)->where('role', $item->panel_role)->value('user_id') : null;
+            $id ??= $project->group_id ? \App\Models\GroupPanelist::where('group_id', $project->group_id)->where('role', $item->panel_role)->value('user_id') : null;
+            if ($id) return [$id];
+        }
+        return $sid ? \App\Models\DefenseSchedulePanelist::where('defense_schedule_id', $sid)->pluck('user_id')->all() : [];
+    }
+
     private function isKeeper($user, Project $project): bool {
         if ($user->role === 'admin') return true;
         if ($user->role !== 'adviser') return false;
