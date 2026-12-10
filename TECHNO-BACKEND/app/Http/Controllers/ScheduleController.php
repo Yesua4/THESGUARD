@@ -348,6 +348,12 @@ class ScheduleController extends Controller {
         $this->assertCanManageSchedules($request);
         $schedule = DefenseSchedule::findOrFail($id);
         $this->assertCanScheduleFor($request->user(), (int) $schedule->group_id);
+        // A defense that already happened is a record: keep it and its evaluations.
+        abort_if(
+            $schedule->verdict || \App\Models\Evaluation::where('defense_schedule_id', $schedule->id)->exists(),
+            422,
+            'This defense already has panel results, so it can no longer be cancelled.'
+        );
         $groupId = $schedule->group_id;
         $scheduleId = $schedule->id;
         $schedule->delete();

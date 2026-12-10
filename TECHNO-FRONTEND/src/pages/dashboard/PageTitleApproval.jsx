@@ -173,7 +173,7 @@ function PageTitleApproval() {
                     {m.user?.name?.split(' ').map(x=>x[0]).join('').slice(0,2)}
                   </div>
                   <span style={{ fontSize:'13px', color:'#0a1f44', fontWeight:'500' }}>{m.user?.name}</span>
-                  {m.is_leader && <span style={{ fontSize:'10px', background:'#ede9fe', color:'#6d28d9', padding:'2px 8px', borderRadius:'20px', fontWeight:'700' }}>Leader</span>}
+                  {!!m.is_leader && <span style={{ fontSize:'10px', background:'#ede9fe', color:'#6d28d9', padding:'2px 8px', borderRadius:'20px', fontWeight:'700' }}>Leader</span>}
                 </div>
               ))}
             </div>
@@ -320,7 +320,7 @@ function PageTitleApproval() {
                     <span style={{ fontSize:'11px', fontWeight:'700', color:'#94a3b8', flexShrink:0, width:'46px' }}>{p._order ? `Title ${p._order}` : ''}</span>
                     <span style={{ flex:1, minWidth:0, fontSize:'13px', fontWeight:'600', color:'#0a1f44', lineHeight:'1.4' }}>
                       {p.title}
-                      {p.is_final_title && <span title="Final title (set by faculty after the title defense)" style={{ marginLeft:'6px' }}><Icon name="award" /></span>}
+                      {!!p.is_final_title && <span title="Final title (set by faculty after the title defense)" style={{ marginLeft:'6px' }}><Icon name="award" /></span>}
                     </span>
                     <span title="Similarity to archived projects" style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'700', flexShrink:0, ...scoreBadge(p.similarity_score) }}>{p.similarity_score}%</span>
                   </button>

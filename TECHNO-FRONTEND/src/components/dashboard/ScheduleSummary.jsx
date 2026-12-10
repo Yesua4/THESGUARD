@@ -127,7 +127,7 @@ export default function ScheduleSummary({ schedules, user, onCancel }) {
                           : (s.panelists || '—')}
                     </td>
                     <td style={td}><span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '20px', fontWeight: 700, whiteSpace: 'nowrap', ...statusPillStyle(s) }}>{humanStatus(scheduleStatus(s))}</span></td>
-                    {onCancel && <td style={td}><button type="button" onClick={() => onCancel(s.id)} style={{ fontSize: '11px', color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontWeight: 600 }}>Cancel</button></td>}
+                    {onCancel && <td style={td}>{!s.verdict && scheduleStatus(s) !== 'completed' && <button type="button" onClick={() => onCancel(s.id)} style={{ fontSize: '11px', color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontWeight: 600 }}>Cancel</button>}</td>}
                   </tr>
                 )
               })}

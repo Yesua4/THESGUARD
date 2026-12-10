@@ -73,8 +73,9 @@ class ContributionController extends Controller {
                 $analytics->push($this->row($uid, $name, $project, $pid, $mine, $total));
             }
         }
-        // Projects with members but no student activity at all.
-        foreach ($projects as $pid => $project) {
+        // A picked project with no student activity yet still lists its members
+        // at 0%. (In the all-projects view such projects would only be clutter.)
+        foreach ($projectId ? $projects : [] as $pid => $project) {
             if ($contributions->contains('project_id', $pid)) continue;
             foreach ($project->members->filter(fn ($m) => $m->user?->role === 'student') as $m) {
                 $analytics->push($this->row((int) $m->user_id, $m->user->name, $project, $pid, collect(), 0));
@@ -91,8 +92,8 @@ class ContributionController extends Controller {
                 'action'      => $c->action,
                 'label'       => self::ACTION_LABELS[$c->action] ?? ucfirst(str_replace('_', ' ', $c->action)),
                 'description' => $c->description,
-                'date'        => $c->created_at?->format('M d, Y') ?? '—',
-                'project'     => $projects->get($c->project_id)?->title ?? '—',
+                'date'        => $c->created_at?->format('M d, Y') ?? 'â€”',
+                'project'     => $projects->get($c->project_id)?->title ?? 'â€”',
             ])->values(),
         ]);
     }
@@ -102,7 +103,7 @@ class ContributionController extends Controller {
             'user_id'     => $userId,
             'name'        => $name,
             'project_id'  => (int) $projectId,
-            'project'     => $project?->title ?? '—',
+            'project'     => $project?->title ?? 'â€”',
             'group'       => $project?->group?->group_name,
             'count'       => $mine->count(),
             'project_total' => $total,

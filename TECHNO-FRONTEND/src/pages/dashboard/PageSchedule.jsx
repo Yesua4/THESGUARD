@@ -308,7 +308,7 @@ function PageSchedule() {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
                       <span style={{ fontSize: '11px', padding: '3px 10px', borderRadius: '20px', fontWeight: '700', ...statusPillStyle(s) }}>{humanStatus(scheduleStatus(s))}</span>
-                      {canSchedule && <button onClick={() => deleteSchedule(s.id)} style={{ fontSize: '11px', color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', padding: '0' }}>Cancel</button>}
+                      {canSchedule && !s.verdict && scheduleStatus(s) !== 'completed' && <button onClick={() => deleteSchedule(s.id)} style={{ fontSize: '11px', color: '#dc2626', background: 'none', border: 'none', cursor: 'pointer', padding: '0' }}>Cancel</button>}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', marginBottom: '8px', fontSize: '12px', color: '#475569' }}>

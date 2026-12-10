@@ -491,7 +491,7 @@ function PageGroups() {
                         {m.user?.name?.split(' ').map(x=>x[0]).join('').slice(0,2)}
                       </div>
                       <span style={{ fontSize:'11px', color:'#475569' }}>{m.user?.name?.split(' ')[0]}</span>
-                      {m.is_leader && <span style={{ fontSize:'10px', color:'#6d28d9' }}>★</span>}
+                      {!!m.is_leader && <span style={{ fontSize:'10px', color:'#6d28d9' }}>★</span>}
                     </div>
                   ))}
                 </div>

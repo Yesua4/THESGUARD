@@ -52,7 +52,7 @@ const REPORTS = {
   projects: {
     name: 'Project Status Overview', path: '/reports/projects', filters: ['scope'],
     cols: [
-      { h: 'Title', w: 240, v: r => r.title + (r.is_final_title ? ' (final title)' : ''), r: r => <>{strong(r.title)}{r.is_final_title && <div style={{ fontSize: '10px', color: '#6d28d9', fontWeight: 700 }}>Final title</div>}</> },
+      { h: 'Title', w: 240, v: r => r.title + (r.is_final_title ? ' (final title)' : ''), r: r => <>{strong(r.title)}{!!r.is_final_title && <div style={{ fontSize: '10px', color: '#6d28d9', fontWeight: 700 }}>Final title</div>}</> },
       { h: 'Group', v: r => dash(r.group) },
       { h: 'Section', v: r => dash(r.section) },
       { h: 'Academic Year', v: r => dash(r.academic_year) },
@@ -119,7 +119,7 @@ const REPORTS = {
     name: 'Individual Student Evaluation Report', path: '/reports/individual-evaluations', filters: ['defense_type'],
     note: "Each student's individual grade per defense: every panelist's score, the average across panelists, and the average per criterion.",
     cols: [
-      { h: 'Student', v: r => r.student + (r.is_leader ? ' (leader)' : ''), r: r => <>{strong(r.student)}{r.is_leader && <span style={{ fontSize: '10px', color: '#b45309', fontWeight: 700 }}> · Leader</span>}</> },
+      { h: 'Student', v: r => r.student + (r.is_leader ? ' (leader)' : ''), r: r => <>{strong(r.student)}{!!r.is_leader && <span style={{ fontSize: '10px', color: '#b45309', fontWeight: 700 }}> · Leader</span>}</> },
       { h: 'Group', v: r => dash(r.group) },
       { h: 'Section', v: r => dash(r.section) },
       { h: 'Project', w: 200, v: r => dash(r.project) },
@@ -146,7 +146,7 @@ const REPORTS = {
     name: 'Member Contributions Report', path: '/reports/contributions', filters: [],
     note: "Each student's share of their own group's student activity (uploads, revisions, replies, tasks). Adviser and instructor actions are not counted.",
     cols: [
-      { h: 'Student', v: r => r.name + (r.is_leader ? ' (leader)' : ''), r: r => <>{strong(r.name)}{r.is_leader && <span style={{ fontSize: '10px', color: '#b45309', fontWeight: 700 }}> · Leader</span>}</> },
+      { h: 'Student', v: r => r.name + (r.is_leader ? ' (leader)' : ''), r: r => <>{strong(r.name)}{!!r.is_leader && <span style={{ fontSize: '10px', color: '#b45309', fontWeight: 700 }}> · Leader</span>}</> },
       { h: 'Group', v: r => dash(r.group) },
       { h: 'Section', v: r => dash(r.section) },
       { h: 'Project', w: 220, v: r => dash(r.project) },
