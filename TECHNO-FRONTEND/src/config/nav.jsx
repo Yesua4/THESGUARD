@@ -22,6 +22,7 @@ const NAV = {
     { id: 'users',         label: 'Student Accounts' },
     { id: 'projects',      label: 'All Projects' },
     { id: 'titleapproval', label: 'Title Approval' },
+    { id: 'similarity',    label: 'Similarity Detection' },
     { id: 'docreview',     label: 'Documents Review' },
     { id: 'comments',      label: 'Review Comments' },
     { id: 'panelcomments', label: 'Panel Comments' },
@@ -86,7 +87,7 @@ const NAV_GROUPS = {
   instructor: [
     { heading: 'Overview',            ids: ['dashboard'] },
     { heading: '1 · Enroll & group',  ids: ['users', 'groups', 'settings'] },
-    { heading: '2 · Titles',          ids: ['titleapproval', 'projects'] },
+    { heading: '2 · Titles',          ids: ['titleapproval', 'similarity', 'projects'] },
     { heading: '3 · Defense',         ids: ['schedule', 'criteria', 'docreview', 'comments', 'panelcomments', 'minutes'] },
     { heading: '4 · Reports',         ids: ['contributions', 'reports', 'archive'] },
   ],
