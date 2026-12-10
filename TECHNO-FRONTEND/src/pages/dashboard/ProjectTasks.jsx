@@ -3,11 +3,13 @@ import api from '../../api/axios'
 import { useSchoolActivity } from '../../hooks/useSchoolActivity'
 import { useToast } from '../../context/ToastContext'
 import { SkeletonLines } from '../../components/Skeleton'
+import { useConfirm } from '../../context/ConfirmContext'
 
 const panelLabelStyle = { fontSize: '10px', fontWeight: '700', color: '#94a3b8', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '6px', display: 'block' }
 const inputStyle = { border: '1.5px solid #e2e8f0', borderRadius: '8px', padding: '8px 12px', fontSize: '13px', outline: 'none', background: '#f8fafc', fontFamily: 'inherit', width: '100%', boxSizing: 'border-box' }
 
 function ProjectTasks({ project, user, canAssign }) {
+  const ask = useConfirm()
   const { showToast } = useToast()
   const [tasks, setTasks]     = useState([])
   const [loading, setLoading] = useState(true)
@@ -42,7 +44,7 @@ function ProjectTasks({ project, user, canAssign }) {
   }
 
   const remove = async (id) => {
-    if (!confirm('Delete this task?')) return
+    if (!(await ask('Delete this task?'))) return
     try { await api.delete(`/tasks/${id}`); load() }
     catch { showToast('Error deleting task.') }
   }

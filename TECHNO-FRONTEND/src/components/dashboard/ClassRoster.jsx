@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useSchoolStaffChannel } from '../../hooks/useSchoolStaffChannel'
 import Icon from '../Icon'
 import { SkeletonTable } from '../Skeleton'
+import { useConfirm } from '../../context/ConfirmContext'
 
 const overlay = { position:'fixed', inset:0, background:'rgba(10,31,68,0.4)', zIndex:60, display:'flex', alignItems:'center', justifyContent:'center' }
 const header  = { background:'linear-gradient(135deg,#0a1f44,#1040a0)', padding:'18px 20px', display:'flex', justifyContent:'space-between', alignItems:'center' }
@@ -141,6 +142,7 @@ export function ImportClassListModal({ user, onClose, onDone }) {
 
 /** Everyone on the imported class lists, with whether they've signed up. */
 export function RosterModal({ onClose }) {
+  const ask = useConfirm()
   const [rows, setRows]       = useState(null)
   const [section, setSection] = useState('')
   const [status, setStatus]   = useState('')
@@ -153,7 +155,7 @@ export function RosterModal({ onClose }) {
   useSchoolStaffChannel(user?.school_id, true, load)
 
   const remove = async r => {
-    if (!confirm(`Remove ${r.name} (${r.student_id}) from the roster?`)) return
+    if (!(await ask(`Remove ${r.name} (${r.student_id}) from the roster?`))) return
     try { await api.delete(`/roster/${r.id}`); load() }
     catch (err) { setError(err.response?.data?.message || 'Could not remove.') }
   }

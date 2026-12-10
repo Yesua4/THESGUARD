@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext'
 import { SkeletonCards } from '../../components/Skeleton'
 import { RESEARCH_TYPES, RESEARCH_LABEL, isSchoolAdmin } from '../../utils/research'
 import { useSchoolActivity } from '../../hooks/useSchoolActivity'
+import { useConfirm } from '../../context/ConfirmContext'
 
 // The school's institutes and whether each does capstone or thesis. Only the
 // school admin edits them; institute admins see them read-only.
@@ -12,6 +13,7 @@ const EMPTY = { name: '', research_type: 'capstone' }
 const typeStyle = t => t === 'thesis' ? { background: '#fef3c7', color: '#92400e' } : { background: '#dbeafe', color: '#1e40af' }
 
 function PageInstitutes() {
+  const ask = useConfirm()
   const { user } = useAuth()
   const { showToast } = useToast()
   const canEdit = isSchoolAdmin(user)
@@ -39,7 +41,7 @@ function PageInstitutes() {
   }
 
   const remove = async i => {
-    if (!confirm(`Remove "${i.name}"?\n\nIts ${i.users_count} account(s) and ${i.groups_count} group(s) are kept; they just won't belong to an institute (and count as capstone).`)) return
+    if (!(await ask(`Remove "${i.name}"?\n\nIts ${i.users_count} account(s) and ${i.groups_count} group(s) are kept; they just won't belong to an institute (and count as capstone).`))) return
     try { await api.delete(`/institutes/${i.id}`); showToast('Institute removed.', 'success'); load() }
     catch (err) { showToast(err.response?.data?.message || 'Could not remove the institute.') }
   }

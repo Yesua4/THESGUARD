@@ -11,8 +11,10 @@ import Icon from '../../components/Icon'
 import { SkeletonCards } from '../../components/Skeleton'
 import { isSchoolAdmin, RESEARCH_LABEL } from '../../utils/research'
 import { PANEL_ROLE_LABEL } from '../../constants/defense'
+import { useConfirm } from '../../context/ConfirmContext'
 
 function PageGroups() {
+  const ask = useConfirm()
   const { user } = useAuth()
   const { showToast } = useToast()
   const [groups, setGroups]             = useState([])
@@ -133,7 +135,7 @@ function PageGroups() {
   }
 
   const deleteGroup = async id => {
-    if (!confirm('Delete this group?')) return
+    if (!(await ask('Delete this group?'))) return
     try { await api.delete(`/groups/${id}`); load() }
     catch { showToast('Error deleting group.') }
   }

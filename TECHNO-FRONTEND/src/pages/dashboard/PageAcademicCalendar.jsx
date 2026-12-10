@@ -4,6 +4,7 @@ import { useSchoolActivity } from '../../hooks/useSchoolActivity'
 import { useToast } from '../../context/ToastContext'
 import { useAcademicTerms } from '../../hooks/useAcademicTerms'
 import { SkeletonTable } from '../../components/Skeleton'
+import { useConfirm } from '../../context/ConfirmContext'
 
 const TERM_NAMES = ['1st Semester', '2nd Semester', 'Summer', '1st Trimester', '2nd Trimester', '3rd Trimester']
 const emptyForm = { academic_year: '', name: '', start_date: '', end_date: '' }
@@ -15,6 +16,7 @@ const EMPTY_STAGE = { name: '', year_level: '2', term_no: '2' }
 // year. Groups move from one stage to the next by themselves as the
 // calendar above passes.
 function CapstonePlan({ terms }) {
+  const ask = useConfirm()
   const { showToast } = useToast()
   const [stages, setStages] = useState([])
   const [form, setForm] = useState(EMPTY_STAGE)
@@ -47,7 +49,7 @@ function CapstonePlan({ terms }) {
   }
 
   const remove = async st => {
-    if (!confirm(`Delete "${st.name}" from the research stages?`)) return
+    if (!(await ask(`Delete "${st.name}" from the research stages?`))) return
     try { await api.delete(`/capstone-stages/${st.id}`); load() } catch { showToast('Could not delete.') }
   }
 
@@ -111,6 +113,7 @@ const fmt = d => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 
 // Admin: the school's academic calendar. Each academic year is split into
 // dated terms; the system uses the dates to know which term it is today.
 export default function PageAcademicCalendar() {
+  const ask = useConfirm()
   const { showToast } = useToast()
   const { terms, years, currentTerm, loaded } = useAcademicTerms()
   const [form, setForm] = useState(emptyForm)
@@ -144,7 +147,7 @@ export default function PageAcademicCalendar() {
   }
 
   const remove = async t => {
-    if (!confirm(`Delete ${t.name}, A.Y. ${t.academic_year}? Groups keep their academic year.`)) return
+    if (!(await ask(`Delete ${t.name}, A.Y. ${t.academic_year}? Groups keep their academic year.`))) return
     try { await api.delete(`/terms/${t.id}`); if (editingId === t.id) reset() }
     catch (err) { showToast(err.response?.data?.message || 'Could not delete the term.') }
   }

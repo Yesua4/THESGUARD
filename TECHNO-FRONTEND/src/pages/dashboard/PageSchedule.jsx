@@ -11,6 +11,7 @@ import { useScheduleView, scheduleStatus, statusPillStyle } from '../../utils/sc
 import Icon from '../../components/Icon'
 import { humanStatus } from '../../utils/humanStatus'
 import { SkeletonCards } from '../../components/Skeleton'
+import { useConfirm } from '../../context/ConfirmContext'
 
 const EMPTY = { group_id: '', defense_type: 'title', defense_date: '', start_time: '', end_time: '', venue: '', panel: { chair: '', member1: '', member2: '' }, update_group_panel: true }
 
@@ -19,6 +20,7 @@ const EMPTY = { group_id: '', defense_type: 'title', defense_date: '', start_tim
 // automatically. Conflicts (room, panelist, adviser, group -- overlapping
 // times) are checked live while filling in the form.
 function PageSchedule() {
+  const ask = useConfirm()
   const { user } = useAuth()
   const { showToast } = useToast()
   const [schedules, setSchedules] = useState([])
@@ -114,7 +116,7 @@ function PageSchedule() {
   }
 
   const deleteSchedule = async id => {
-    if (!confirm('Cancel this defense schedule?')) return
+    if (!(await ask('Cancel this defense schedule?'))) return
     try { await api.delete(`/schedules/${id}`); load() }
     catch { showToast('Error deleting schedule.') }
   }

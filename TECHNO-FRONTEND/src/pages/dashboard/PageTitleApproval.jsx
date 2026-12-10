@@ -9,8 +9,10 @@ import { useProjectsChannel } from '../../hooks/useProjectChannel'
 import Icon from '../../components/Icon'
 import { SkeletonTable } from '../../components/Skeleton'
 import ObjectivesList from '../../components/ObjectivesList'
+import { useConfirm } from '../../context/ConfirmContext'
 
 function PageTitleApproval() {
+  const ask = useConfirm()
   const { user } = useAuth()
   const { showToast } = useToast()
   const [projects, setProjects] = useState([])
@@ -60,7 +62,7 @@ function PageTitleApproval() {
 
   // Final title: set by faculty after the title defense (never automatic).
   const setFinal = async (p) => {
-    if (!confirm(`Set "${p.title}" as this group's FINAL title?\n\nDo this after the title defense. The group's other approved titles will be marked Not chosen.`)) return
+    if (!(await ask(`Set "${p.title}" as this group's FINAL title?\n\nDo this after the title defense. The group's other approved titles will be marked Not chosen.`))) return
     setSaving(true)
     try { await api.post(`/projects/${p.id}/choose-final`); setSelected(null); load(); showToast('Final title set.', 'success') }
     catch (err) { showToast(err.response?.data?.message || 'Could not set the final title.') }
@@ -70,7 +72,7 @@ function PageTitleApproval() {
   // After the title defense: record that the panel rejected this title.
   const panelReject = async (p) => {
     if (!panelReason.trim()) { showToast("Write the panel's reason first."); return }
-    if (!confirm(`Record that the panel REJECTED "${p.title}"?\n\nThe group will be notified and the title will be kept in the Rejected titles record.`)) return
+    if (!(await ask(`Record that the panel REJECTED "${p.title}"?\n\nThe group will be notified and the title will be kept in the Rejected titles record.`))) return
     setSaving(true)
     try { await api.post(`/projects/${p.id}/panel-reject`, { reason: panelReason.trim() }); setSelected(null); setPanelReason(''); load(); showToast('Recorded as rejected by the panel.', 'success') }
     catch (err) { showToast(err.response?.data?.message || 'Could not record the rejection.') }

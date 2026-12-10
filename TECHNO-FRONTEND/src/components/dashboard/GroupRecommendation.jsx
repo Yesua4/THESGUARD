@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import api from '../../api/axios'
 import { DEFENSE_TYPES, DEFENSE_TYPE_LABEL } from '../../constants/defense'
+import { useConfirm } from '../../context/ConfirmContext'
 
 // "Recommended for: <defense>" -- the step before a group is approved for a
 // defense. Shown in the group's details; shown read-only to others.
@@ -15,6 +16,7 @@ export function RecommendedBadge({ group }) {
 }
 
 export default function GroupRecommendation({ group, canEdit, onSaved }) {
+  const ask = useConfirm()
   const [value, setValue] = useState(group.recommended_for || '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -32,7 +34,7 @@ export default function GroupRecommendation({ group, canEdit, onSaved }) {
     const question = next
       ? `Recommend ${group.group_name} for the ${label}?\n\n${titles ? `Title${titlesFor(next).length > 1 ? 's' : ''}:\n${titles}\n\n` : ''}The group and its instructor will be notified, and the group can then be scheduled for this defense.`
       : `Remove ${group.group_name}'s recommendation?\n\nThe group can't be scheduled for a defense until it's recommended again.`
-    if (!confirm(question)) { setValue(group.recommended_for || ''); return }
+    if (!(await ask(question))) { setValue(group.recommended_for || ''); return }
     setValue(next); setSaving(true); setError('')
     try {
       await api.put(`/groups/${group.id}/recommendation`, { recommended_for: next || null })

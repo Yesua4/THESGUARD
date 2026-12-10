@@ -3,6 +3,7 @@ import api from '../../api/axios'
 import { useToast } from '../../context/ToastContext'
 import { useSchoolActivity } from '../../hooks/useSchoolActivity'
 import { DEFENSE_TYPE_LABEL, PANEL_ROLE_LABEL } from '../../constants/defense'
+import { useConfirm } from '../../context/ConfirmContext'
 
 // Panel comments & recommendations from each defense. Panelists write
 // theirs; the group's adviser can add what the panel missed; students and
@@ -11,6 +12,7 @@ const ROLE_ORDER = ['chair', 'member1', 'member2', 'adviser']
 const roleLabel = r => (r === 'adviser' ? 'Adviser' : PANEL_ROLE_LABEL[r] || r)
 
 export default function PagePanelComments({ user }) {
+  const ask = useConfirm()
   const { showToast } = useToast()
   const [projects, setProjects] = useState([])
   const [projectId, setProjectId] = useState('')
@@ -56,7 +58,7 @@ export default function PagePanelComments({ user }) {
   }
 
   const remove = async c => {
-    if (!confirm('Delete this comment?')) return
+    if (!(await ask('Delete this comment?'))) return
     try { await api.delete(`/panel-comments/${c.id}`); load() } catch { showToast('Could not delete.') }
   }
 

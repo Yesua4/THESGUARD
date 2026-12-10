@@ -15,8 +15,10 @@ import { useProjectsChannel } from '../../hooks/useProjectChannel'
 import Icon from '../../components/Icon'
 import { SkeletonTable } from '../../components/Skeleton'
 import ObjectivesList from '../../components/ObjectivesList'
+import { useConfirm } from '../../context/ConfirmContext'
 
 function PageProjects() {
+  const ask = useConfirm()
   const { user } = useAuth()
   const { showToast } = useToast()
   const [projects, setProjects]         = useState([])
@@ -71,7 +73,7 @@ function PageProjects() {
   }
 
   const chooseFinal = async (id) => {
-    if (!confirm('Choose this as your final title? Any other approved titles from your group will be marked Not chosen.')) return
+    if (!(await ask('Set this as the group\'s final title?\n\nDo this after the title defense. The group\'s other approved titles will be marked Not chosen.'))) return
     try { await api.post(`/projects/${id}/choose-final`); load(); setSelected(null) }
     catch (err) { showToast(err.response?.data?.message || 'Error choosing final title.') }
   }
@@ -79,7 +81,7 @@ function PageProjects() {
   const isProjectLeader = p => p.members?.some(m => m.user_id === user.id && m.is_leader)
 
   const deleteProjectAdmin = async (id) => {
-    if (!confirm('Permanently delete this project?')) return
+    if (!(await ask('Permanently delete this project?'))) return
     try { await api.delete(`/projects/${id}`); setSelected(null); load() }
     catch { showToast('Error deleting project.') }
   }
@@ -95,7 +97,7 @@ function PageProjects() {
   }
 
   const deleteProject = async (id) => {
-    if (!confirm('Withdraw this proposal?')) return
+    if (!(await ask('Withdraw this proposal?'))) return
     try { await api.delete(`/projects/${id}`); load() }
     catch { showToast('Error deleting proposal.') }
   }
@@ -223,7 +225,7 @@ function PageProjects() {
                 <div style={{ margin:'16px', background:'#f5f3ff', border:'1px solid #ddd6fe', borderRadius:'10px', padding:'14px' }}>
                   <div style={{ fontSize:'13px', fontWeight:'700', color:'#4c1d95', marginBottom:'4px' }}>After the title defense</div>
                   <div style={{ fontSize:'12px', color:'#5b21b6', marginBottom:'10px' }}>Set this as the group's final title once the panel has decided. Their other approved titles will be marked Not chosen and the group notified.</div>
-                  <button onClick={() => { if (confirm(`Set "${selectedProject.title}" as this group's FINAL title?`)) chooseFinal(selectedProject.id) }} style={{ padding:'8px 16px', borderRadius:'8px', border:'none', background:'linear-gradient(135deg,#4c1d95,#6d28d9)', color:'#fff', fontSize:'12px', fontWeight:'700', cursor:'pointer' }}>
+                  <button onClick={() => chooseFinal(selectedProject.id)} style={{ padding:'8px 16px', borderRadius:'8px', border:'none', background:'linear-gradient(135deg,#4c1d95,#6d28d9)', color:'#fff', fontSize:'12px', fontWeight:'700', cursor:'pointer' }}>
                     <Icon name="award" /> Set as final title
                   </button>
                 </div>

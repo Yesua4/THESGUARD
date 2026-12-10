@@ -9,6 +9,7 @@ import { ImportClassListModal, RosterModal } from '../../components/dashboard/Cl
 import { useSchoolStaffChannel } from '../../hooks/useSchoolStaffChannel'
 import Icon from '../../components/Icon'
 import { SkeletonTable } from '../../components/Skeleton'
+import { useConfirm } from '../../context/ConfirmContext'
 
 // Student and admin accounts hold only that one role; the faculty roles
 // (instructor, adviser, panelist) can be combined freely.
@@ -85,6 +86,7 @@ function compareUsers(a, b, key) {
 }
 
 function PageUsers() {
+  const ask = useConfirm()
   const { user } = useAuth()
   const { showToast } = useToast()
   const [users, setUsers]           = useState([])
@@ -182,7 +184,7 @@ const createUser = async e => {
   const [resetInfo, setResetInfo] = useState(null)
   const canResetPassword = u => u.id !== user?.id && (user?.role === 'admin' || u.role === 'student')
   const resetPassword = async u => {
-    if (!confirm(`Reset the password for ${u.name}?\n\nThey'll be signed out, and you'll get a temporary password to give them. They'll choose their own the next time they sign in.`)) return
+    if (!(await ask(`Reset the password for ${u.name}?\n\nThey'll be signed out, and you'll get a temporary password to give them. They'll choose their own the next time they sign in.`))) return
     try {
       const res = await api.post(`/users/${u.id}/reset-password`)
       setResetInfo({ name: u.name, email: u.email, password: res.data.temporary_password, copied: false })
@@ -194,7 +196,7 @@ const createUser = async e => {
   }
 
   const deleteUser = async (id, name) => {
-    if (!confirm(`Delete account for ${name}?`)) return
+    if (!(await ask(`Delete account for ${name}?`))) return
     try { await api.delete(`/users/${id}`); load() }
     catch { showToast('Error deleting user.') }
   }

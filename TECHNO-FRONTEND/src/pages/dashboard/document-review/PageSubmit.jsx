@@ -10,8 +10,10 @@ import Icon from '../../../components/Icon'
 import OnlyOfficeEditor from '../../../components/OnlyOfficeEditor'
 import normalizeImportedHtml from '../../../utils/normalizeImportedHtml'
 import { humanStatus } from '../../../utils/humanStatus'
+import { useConfirm } from '../../../context/ConfirmContext'
 
 function PageSubmit({ initialDocumentId, initialCommentId = null, onConsumeInitialDocument }) {
+  const ask = useConfirm()
   const { user } = useAuth()
   const [projects, setProjects]         = useState([])
   const [documents, setDocuments]       = useState([])
@@ -213,7 +215,7 @@ function PageSubmit({ initialDocumentId, initialCommentId = null, onConsumeIniti
   // wrong type, etc.) instead of it sitting in their history forever with no
   // way to undo it.
   const deleteDocument = async doc => {
-    const ok = window.confirm(`Delete ${typeLabel[doc.type] || doc.type} v${doc.version}? This can't be undone.`)
+    const ok = await ask(`Delete ${typeLabel[doc.type] || doc.type} v${doc.version}? This can't be undone.`)
     if (!ok) return
     setDeletingId(doc.id)
     try {

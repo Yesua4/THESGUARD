@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react'
 import api from '../../api/axios'
 import { useSchoolActivity } from '../../hooks/useSchoolActivity'
 import { useToast } from '../../context/ToastContext'
+import { useConfirm } from '../../context/ConfirmContext'
 
 function PageSettings() {
+  const ask = useConfirm()
   const { showToast } = useToast()
   const [panelists, setPanelists] = useState([])
   const [rooms, setRooms]         = useState([])
@@ -30,7 +32,7 @@ function PageSettings() {
     finally { setSavingR(false) }
   }
 
-  const deleteR = async id => { if (!confirm('Delete this room?'))     return; await api.delete(`/rooms/${id}`); loadAll() }
+  const deleteR = async id => { if (!(await ask('Delete this room?')))     return; await api.delete(`/rooms/${id}`); loadAll() }
   const editR   = r => { setEditingR(r.id); setRForm({ room_name:r.room_name, building:r.building||'' }) }
 
   const inputStyle = { border:'1.5px solid #e2e8f0', borderRadius:'8px', padding:'8px 12px', fontSize:'13px', outline:'none', background:'#f8fafc', fontFamily:'inherit', width:'100%', boxSizing:'border-box' }

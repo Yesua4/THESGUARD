@@ -6,6 +6,7 @@ import { DEFENSE_TYPES } from '../../constants/defense'
 import { resolveCriteria, sectionMax } from '../../constants/evaluation'
 import CriteriaGuide from '../../components/dashboard/CriteriaGuide'
 import { SkeletonCards } from '../../components/Skeleton'
+import { useConfirm } from '../../context/ConfirmContext'
 
 // Instructors (and the admin) manage the evaluation criteria panelists score
 // with (panel recommendation, pre-deployment defense). One set can apply to
@@ -19,6 +20,7 @@ const toRows = list => (list || []).map(c => ({ key: c.key, label: c.label, max:
 const fromRows = rows => rows.map(r => ({ key: r.key || null, label: r.label.trim(), max: Number(r.max), points: r.guide.split('\n').map(x => x.trim()).filter(Boolean) }))
 
 export default function PageEvaluationCriteria() {
+  const ask = useConfirm()
   const { showToast } = useToast()
   const { data, loading, reload } = useEvaluationCriteria()
   const [scope, setScope] = useState('')
@@ -67,7 +69,7 @@ export default function PageEvaluationCriteria() {
 
   const reset = async () => {
     const fallback = scope && data?.sets?.some(s => !s.defense_type) ? 'the "All defenses" criteria' : 'the built-in evaluation sheet'
-    if (!confirm(`Remove the custom criteria for ${SCOPES.find(([v]) => v === scope)[1]}?\n\nNew evaluations will use ${fallback}. Evaluations already submitted keep the criteria they were scored with.`)) return
+    if (!(await ask(`Remove the custom criteria for ${SCOPES.find(([v]) => v === scope)[1]}?\n\nNew evaluations will use ${fallback}. Evaluations already submitted keep the criteria they were scored with.`))) return
     setSaving(true)
     try { await api.delete('/evaluation-criteria', { data: { defense_type: scope || null } }); showToast('Custom criteria removed.', 'success'); setDraft(null); reload() }
     catch (err) { showToast(err.response?.data?.message || 'Could not remove the criteria.') }

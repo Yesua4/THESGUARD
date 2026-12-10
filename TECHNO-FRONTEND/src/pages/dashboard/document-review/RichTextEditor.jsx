@@ -3,6 +3,7 @@ import { PAGE_W, IN, DEFAULT_MARGINS, MARGIN_PRESETS, markStructuralPageBreaks, 
 import { sanitizeHtml, isSafeLinkUrl } from '../../../utils/sanitizeHtml'
 import { ensureBlockIds } from '../../../utils/commentAnchor'
 import Icon from '../../../components/Icon'
+import { useToast } from '../../../context/ToastContext'
 
 const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'BLOCKQUOTE', 'TABLE'])
 
@@ -44,6 +45,7 @@ function unwrapPasteWrapper(container) {
 //     only and are always stripped out before the HTML reaches `onChange`,
 //     so what gets saved is plain content, independent of page layout.
 function RichTextEditor({ value, onChange, minHeight = '260px', autoFocus = false, paginated = false }) {
+  const { showToast } = useToast()
   const ref = useRef(null)
   const debounceRef = useRef(null)
   const [pageCount, setPageCount] = useState(1)
@@ -290,13 +292,13 @@ function RichTextEditor({ value, onChange, minHeight = '260px', autoFocus = fals
   const insertLink = () => {
     const url = window.prompt('Enter URL (including https://):')
     if (!url) return
-    if (!isSafeLinkUrl(url)) { window.alert('Only links starting with https://, http:// or mailto: can be added.'); return }
+    if (!isSafeLinkUrl(url)) { showToast('Only links starting with https://, http:// or mailto: can be added.'); return }
     exec('createLink', url)
   }
 
   const insertImageByUrl = () => {
     const url = window.prompt('Enter image URL:')
-    if (url && !/^https?:\/\//i.test(url.trim())) { window.alert('Only image links starting with https:// or http:// can be added.'); return }
+    if (url && !/^https?:\/\//i.test(url.trim())) { showToast('Only image links starting with https:// or http:// can be added.'); return }
     if (!url) return
     exec('insertImage', url)
   }

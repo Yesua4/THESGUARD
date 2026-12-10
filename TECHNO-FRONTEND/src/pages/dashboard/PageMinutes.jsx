@@ -8,6 +8,7 @@ import PrintMinutes from '../../components/dashboard/PrintMinutes'
 import { DEFENSE_TYPE_LABEL } from '../../constants/defense'
 import Icon from '../../components/Icon'
 import { SkeletonCards, SkeletonPage, SkeletonTable } from '../../components/Skeleton'
+import { useConfirm } from '../../context/ConfirmContext'
 
 // Defense minutes monitoring plus the pre-deployment and final manuscript
 // routing checklists. Reviewers record panel comments; students record the
@@ -129,6 +130,7 @@ function AddCommentForm({ minute, project, onAdded }) {
 }
 
 function MinutesTab({ project, user }) {
+  const ask = useConfirm()
   const projectId = project.id
   const { showToast } = useToast()
   const isStaff = STAFF.includes(user.role)
@@ -191,13 +193,13 @@ function MinutesTab({ project, user }) {
   }
 
   const deleteItem = async id => {
-    if (!window.confirm('Delete this comment?')) return
+    if (!(await ask('Delete this comment?'))) return
     try { await api.delete(`/minute-items/${id}`); load() }
     catch (err) { showToast(err.response?.data?.message || 'Could not delete the comment.') }
   }
 
   const deleteMinute = async id => {
-    if (!window.confirm('Delete these minutes and all their comments?')) return
+    if (!(await ask('Delete these minutes and all their comments?'))) return
     try { await api.delete(`/minutes/${id}`); load() }
     catch (err) { showToast(err.response?.data?.message || 'Could not delete the minutes.') }
   }
@@ -298,6 +300,7 @@ function MinutesTab({ project, user }) {
 }
 
 function ChecklistTab({ projectId, type, user }) {
+  const ask = useConfirm()
   const { showToast } = useToast()
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
@@ -334,7 +337,7 @@ function ChecklistTab({ projectId, type, user }) {
   }
 
   const remove = async id => {
-    if (!window.confirm('Remove this checklist item?')) return
+    if (!(await ask('Remove this checklist item?'))) return
     try { await api.delete(`/checklist-items/${id}`); load() }
     catch (err) { showToast(err.response?.data?.message || 'Could not remove the item.') }
   }

@@ -4,6 +4,7 @@ import DocumentDiffViewer from './DocumentDiffViewer'
 import { COMMENT_STATUS as STATUS } from '../../../constants/commentStatus'
 import Icon from '../../../components/Icon'
 import { SkeletonLines } from '../../../components/Skeleton'
+import { useConfirm } from '../../../context/ConfirmContext'
 
 // Where a comment's highlight stands in the version being viewed (see
 // DocumentReviewViewer's anchorStates).
@@ -72,6 +73,7 @@ function Timeline({ events }) {
 }
 
 function CommentCard({ c, n, active, anchorState, chapterVersions, actions, onSelect, onHover, onCompare }) {
+  const ask = useConfirm()
   const [mode, setMode] = useState(null) // reply | submit | reject | reopen
   const [text, setText] = useState('')
   const [revisionId, setRevisionId] = useState('')
@@ -233,7 +235,7 @@ function CommentCard({ c, n, active, anchorState, chapterVersions, actions, onSe
           {can.verify && (
             <>
               {lastAttempt && <button type="button" onClick={() => onCompare(c, lastAttempt)} style={btn('primary')}>Review correction</button>}
-              <button type="button" disabled={busy} onClick={() => { if (confirm('Approve this correction and resolve the comment?')) run(() => actions.verify(c.id, 'approve')) }} style={btn('good')}>✓ Approve &amp; resolve</button>
+              <button type="button" disabled={busy} onClick={async () => { if (await ask('Approve this correction and resolve the comment?')) run(() => actions.verify(c.id, 'approve')) }} style={btn('good')}>✓ Approve &amp; resolve</button>
               <button type="button" onClick={() => setMode('reject')} style={btn('warn')}>↺ Request further revision</button>
             </>
           )}
@@ -241,8 +243,8 @@ function CommentCard({ c, n, active, anchorState, chapterVersions, actions, onSe
           {can.submit && <button type="button" onClick={() => { setMode('submit'); setText(''); setRevisionId(newerVersions[0] ? String(newerVersions[0].id) : '') }} style={btn('primary')}>Addressed — ready for review</button>}
           {can.reply && <button type="button" onClick={() => { setMode('reply'); setText('') }} style={btn()}>Reply</button>}
           {can.reopen && <button type="button" onClick={() => setMode('reopen')} style={btn('warn')}>Reopen</button>}
-          {can.resolve && !can.verify && <button type="button" disabled={busy} onClick={() => { if (confirm('Resolve this comment without a submitted correction?')) run(() => actions.resolve(c.id)) }} style={btn()}>Resolve</button>}
-          {can.delete && <button type="button" disabled={busy} onClick={() => { if (confirm('Delete this comment?')) run(() => actions.deleteComment(c.id)) }} style={btn('danger')}>Delete</button>}
+          {can.resolve && !can.verify && <button type="button" disabled={busy} onClick={async () => { if (await ask({ title: 'Resolve this comment without a submitted correction?', confirmText: 'Resolve' })) run(() => actions.resolve(c.id)) }} style={btn()}>Resolve</button>}
+          {can.delete && <button type="button" disabled={busy} onClick={async () => { if (await ask('Delete this comment?')) run(() => actions.deleteComment(c.id)) }} style={btn('danger')}>Delete</button>}
           <button type="button" onClick={toggleHistory} aria-expanded={showHistory} style={{ ...btn(), border: 'none', background: 'none', color: '#1d4ed8', padding: '5px 2px' }}>
             {showHistory ? 'Hide history' : 'History'}{lastAttempt ? ` · ${c.attempts.length} attempt${c.attempts.length > 1 ? 's' : ''}` : ''}
           </button>
