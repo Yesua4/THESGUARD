@@ -10,6 +10,7 @@ import StageInstructorsEditor from '../../components/dashboard/StageInstructorsE
 import Icon from '../../components/Icon'
 import { SkeletonCards } from '../../components/Skeleton'
 import { isSchoolAdmin, RESEARCH_LABEL } from '../../utils/research'
+import { PANEL_ROLE_LABEL } from '../../constants/defense'
 
 function PageGroups() {
   const { user } = useAuth()
@@ -23,6 +24,8 @@ function PageGroups() {
   const [saving, setSaving]             = useState(false)
   const [memberSearch, setMemberSearch] = useState('')
   const [filterAdviser, setFilterAdviser] = useState('')
+  const [filterPanel, setFilterPanel]     = useState('')
+  const [groupSearch, setGroupSearch]     = useState('')
   const [groupedStudents, setGroupedStudents] = useState([])
   const [form, setForm] = useState({ group_name:'', batch:'', academic_term_id:'', section:'', adviser_id:'', members:[], leader_id:'', institute_id:null })
   const [institutes, setInstitutes] = useState([])
@@ -400,24 +403,51 @@ function PageGroups() {
         </div>
       ) : (
         <div>
-          {user?.role === 'instructor' && (
-            <div style={{ display:'flex', gap:'8px', marginBottom:'14px' }}>
-              <select value={filterAdviser} onChange={e => setFilterAdviser(e.target.value)} style={{ border:'1.5px solid #e2e8f0', borderRadius:'8px', padding:'8px 12px', fontSize:'13px', outline:'none', background:'#f8fafc' }}>
-                <option value="">All advisers</option>
-                {advisers.map(a => <option key={a.id} value={a.id}>{a.name} — {a.groups_count || 0} group{a.groups_count === 1 ? '' : 's'}</option>)}
-                <option value="none">No adviser assigned</option>
-              </select>
-              {filterAdviser && (
-                <button onClick={() => setFilterAdviser('')} style={{ fontSize:'12px', padding:'8px 12px', border:'1.5px solid #e2e8f0', borderRadius:'8px', background:'#fff', cursor:'pointer', color:'#64748b' }}>Clear Filter</button>
-              )}
-            </div>
+          {/* Filters: find a group by its adviser or by who sits on its panel. */}
+          {(() => {
+            const panelPeople = Object.values(Object.fromEntries(groups.flatMap(g => (g.panel || []).filter(p => p.user).map(p => [p.user_id, p.user]))))
+              .sort((a, b) => a.name.localeCompare(b.name))
+            const sel = { border:'1.5px solid #e2e8f0', borderRadius:'8px', padding:'8px 12px', fontSize:'13px', outline:'none', background:'#f8fafc', fontFamily:'inherit', minWidth:0, flex:'1 1 180px' }
+            const active = filterAdviser || filterPanel || groupSearch.trim()
+            return groups.length > 1 && (
+              <div style={{ display:'flex', gap:'8px', marginBottom:'14px', flexWrap:'wrap', alignItems:'center' }}>
+                <input type="search" value={groupSearch} onChange={e => setGroupSearch(e.target.value)} aria-label="Search groups"
+                  placeholder="Search group, member or section..." style={{ ...sel, background:'#fff', flex:'2 1 220px' }} />
+                {advisers.length > 0 && <select value={filterAdviser} onChange={e => setFilterAdviser(e.target.value)} aria-label="Filter by adviser" style={sel}>
+                  <option value="">Any adviser</option>
+                  {advisers.map(a => <option key={a.id} value={a.id}>Adviser: {a.name} ({a.groups_count || 0})</option>)}
+                  <option value="none">No adviser assigned</option>
+                </select>}
+                <select value={filterPanel} onChange={e => setFilterPanel(e.target.value)} aria-label="Filter by panel member" style={sel}>
+                  <option value="">Any panel member</option>
+                  {panelPeople.map(u => <option key={u.id} value={u.id}>Panel: {u.name} ({groups.filter(g => (g.panel || []).some(p => String(p.user_id) === String(u.id))).length})</option>)}
+                  <option value="none">No panel assigned yet</option>
+                </select>
+                {active && (
+                  <button type="button" onClick={() => { setFilterAdviser(''); setFilterPanel(''); setGroupSearch('') }} style={{ fontSize:'12px', padding:'8px 12px', border:'1.5px solid #e2e8f0', borderRadius:'8px', background:'#fff', cursor:'pointer', color:'#64748b', fontFamily:'inherit' }}>Clear filters</button>
+                )}
+              </div>
+            )
+          })()}
+          {(() => {
+            const q = groupSearch.trim().toLowerCase()
+            const shown = groups.filter(g => {
+              if (filterAdviser === 'none' ? g.adviser_id : filterAdviser && String(g.adviser_id) !== String(filterAdviser)) return false
+              if (filterPanel === 'none' ? (g.panel || []).length > 0 : filterPanel && !(g.panel || []).some(p => String(p.user_id) === String(filterPanel))) return false
+              if (q && ![g.group_name, g.section, g.batch, g.adviser?.name, ...(g.members || []).map(m => m.user?.name), ...(g.panel || []).map(p => p.user?.name)]
+                .filter(Boolean).join(' ').toLowerCase().includes(q)) return false
+              return true
+            })
+            return (
+          <>
+          {(filterAdviser || filterPanel || q) && (
+            <div style={{ fontSize:'12px', color:'#64748b', marginBottom:'8px' }}>Showing {shown.length} of {groups.length} groups.</div>
+          )}
+          {shown.length === 0 && (
+            <div style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', padding:'32px', textAlign:'center', color:'#94a3b8', fontSize:'13px' }}>No groups match these filters.</div>
           )}
           <div style={{ display:'grid', gridTemplateColumns:'minmax(0, 1fr)', gap:'10px' }}>
-            {groups.filter(g => {
-              if (!filterAdviser) return true
-              if (filterAdviser === 'none') return !g.adviser_id
-              return String(g.adviser_id) === String(filterAdviser)
-            }).map(g => (
+            {shown.map(g => (
               <div key={g.id} onClick={() => setSelectedGroup(g)} style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', padding:'16px 18px', cursor:'pointer', transition:'border-color 0.15s' }}
                 onMouseOver={e => e.currentTarget.style.borderColor='#1d4ed8'}
                 onMouseOut={e => e.currentTarget.style.borderColor='#e8ecf2'}>
@@ -450,9 +480,18 @@ function PageGroups() {
                     </div>
                   ))}
                 </div>
+                {/* Who sits on the group's defense panel (outline to final). */}
+                <div style={{ fontSize:'11px', color:'#64748b', marginTop:'8px', display:'flex', gap:'4px 12px', flexWrap:'wrap' }}>
+                  {(g.panel || []).length > 0
+                    ? g.panel.map(p => <span key={p.role}><span style={{ color:'#94a3b8' }}>{PANEL_ROLE_LABEL[p.role] || p.role}:</span> <strong style={{ fontWeight:600, color:'#334155' }}>{p.user?.name || '—'}</strong></span>)
+                    : <span style={{ color:'#94a3b8' }}>No defense panel assigned yet</span>}
+                </div>
               </div>
             ))}
           </div>
+          </>
+            )
+          })()}
         </div>
       )}
     </div>
