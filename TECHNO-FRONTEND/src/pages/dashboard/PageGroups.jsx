@@ -302,7 +302,7 @@ function PageGroups() {
               </select>
             </div>
             <div>
-              <label style={labelStyle}>Select Members <span style={{ color:'#cbd5e1', textTransform:'none', fontWeight:'400' }}>(check 3–4 students)</span></label>
+              <label style={labelStyle}>Select Members <span style={{ color:'#cbd5e1', textTransform:'none', fontWeight:'400' }}>(3–4 students — type a name to add)</span></label>
               {/* Selected members as chips (like tagging people in a post):
                   × removes, clicking the name makes them the leader (★). */}
               {form.members.length > 0 && (
@@ -335,26 +335,43 @@ function PageGroups() {
                   })}
                 </div>
               )}
-              <input value={memberSearch} onChange={e => setMemberSearch(e.target.value)} style={{ ...inputStyle, marginBottom:'6px' }} placeholder="Search by name, ID, or email..." />
-              <div style={{ border:'1.5px solid #e2e8f0', borderRadius:'8px', overflow:'hidden', maxHeight:'180px', overflowY:'auto' }}>
-                {students.length === 0 ? (
-                  <div style={{ padding:'12px', fontSize:'13px', color:'#94a3b8' }}>No students found.</div>
-                ) : students.filter(s => {
-                    const q = memberSearch.toLowerCase()
-                    return !q || s.name?.toLowerCase().includes(q) || s.student_id?.toLowerCase().includes(q) || s.email?.toLowerCase().includes(q)
-                  }).map(s => (
-                    <label key={s.id} style={{ display:'flex', alignItems:'center', gap:'10px', padding:'8px 12px', cursor:'pointer', borderBottom:'1px solid #f8fafc', opacity: groupedStudents.includes(String(s.id)) ? 0.6 : 1, background: form.members.includes(String(s.id)) ? '#eff6ff' : 'transparent' }}>
-                      <input type="checkbox" checked={form.members.includes(String(s.id))} onChange={() => toggleMember(s.id)} />
-                      <div style={{ flex:1 }}>
-                        <div style={{ display:'flex', alignItems:'center', gap:'6px' }}>
-                          <span style={{ fontSize:'13px', fontWeight:'500', color:'#0a1f44' }}>{s.name}</span>
-                          {groupedStudents.includes(String(s.id)) && <span style={{ fontSize:'10px', background:'#fef3c7', color:'#92400e', padding:'1px 7px', borderRadius:'20px', fontWeight:'600' }}>Already has a group</span>}
-                        </div>
-                        <div style={{ fontSize:'11px', color:'#94a3b8' }}>{s.student_id || s.email}</div>
+              {/* Type to find a student (like tagging someone): no full list on
+                  screen; only students without a group are suggested. */}
+              {(() => {
+                const q = memberSearch.trim().toLowerCase()
+                const free = students.filter(s => !groupedStudents.includes(String(s.id)) && !form.members.includes(String(s.id)))
+                const hits = q ? free.filter(s => [s.name, s.student_id, s.email].some(v => v?.toLowerCase().includes(q))) : []
+                const takenHit = q && hits.length === 0 && students.find(s => groupedStudents.includes(String(s.id)) && s.name?.toLowerCase().includes(q))
+                return (
+                  <div style={{ position:'relative' }}>
+                    <input value={memberSearch} onChange={e => setMemberSearch(e.target.value)} style={inputStyle} aria-label="Find a student to add"
+                      placeholder={form.members.length ? 'Type another name or student ID...' : 'Type a name or student ID to add a member...'} />
+                    {q && (
+                      <div role="listbox" aria-label="Matching students" style={{ border:'1.5px solid #e2e8f0', borderRadius:'8px', marginTop:'4px', overflow:'hidden', background:'#fff' }}>
+                        {hits.length === 0 ? (
+                          <div style={{ padding:'10px 12px', fontSize:'12px', color:'#94a3b8' }}>
+                            {takenHit ? `${takenHit.name} is already in a group.` : `No student without a group matches "${memberSearch.trim()}".`}
+                          </div>
+                        ) : hits.slice(0, 8).map(s => (
+                          <button key={s.id} type="button" role="option" aria-selected="false"
+                            onClick={() => { toggleMember(s.id); setMemberSearch('') }}
+                            style={{ display:'flex', width:'100%', alignItems:'center', gap:'10px', padding:'8px 12px', border:'none', borderBottom:'1px solid #f8fafc', background:'#fff', cursor:'pointer', textAlign:'left', fontFamily:'inherit' }}
+                            onMouseOver={e => { e.currentTarget.style.background = '#eff6ff' }} onMouseOut={e => { e.currentTarget.style.background = '#fff' }}>
+                            <span style={{ width:'24px', height:'24px', borderRadius:'50%', background:'#dbeafe', color:'#1d4ed8', fontSize:'9px', fontWeight:'700', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>{initials(s.name)}</span>
+                            <span style={{ flex:1, minWidth:0 }}>
+                              <span style={{ display:'block', fontSize:'13px', fontWeight:'500', color:'#0a1f44' }}>{s.name}</span>
+                              <span style={{ display:'block', fontSize:'11px', color:'#94a3b8' }}>{[s.student_id || s.email, s.section].filter(Boolean).join(' · ')}</span>
+                            </span>
+                            <span style={{ fontSize:'11px', color:'#1d4ed8', fontWeight:'700' }}>+ Add</span>
+                          </button>
+                        ))}
+                        {hits.length > 8 && <div style={{ padding:'6px 12px', fontSize:'11px', color:'#94a3b8' }}>{hits.length - 8} more — keep typing to narrow it down.</div>}
                       </div>
-                    </label>
-                  ))}
-              </div>
+                    )}
+                    {!q && <div style={{ fontSize:'11px', color:'#94a3b8', marginTop:'4px' }}>{free.length} student{free.length === 1 ? '' : 's'} without a group yet.</div>}
+                  </div>
+                )
+              })()}
               <div style={{ fontSize:'11px', color:'#94a3b8', marginTop:'4px' }}>
                 {form.members.length} selected{form.members.length > 0 && !form.leader_id ? ' · click a name above to make them the leader' : ''}
               </div>
