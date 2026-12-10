@@ -78,8 +78,8 @@ How to read it:
 - All three methods **rank** every duplicate above every non-duplicate (ROC-AUC = AP = 1.0;
   cross-checked with scikit-learn). On this set they differ in where their scores fall on
   the 0-100 scale and in how wide the gap is, not in ranking.
-- TF-IDF's 0% recall at 60% is a **scale** effect: its paraphrase scores (≤ 28) sit far below
-  the production cutoff. SBERT's 3 false positives come from its narrow gap: hard negatives
+- TF-IDF's 0% recall at 60% is a **scale** effect: its duplicate-pair scores (23.8–54.0) all
+  sit below the production cutoff. SBERT's 3 false positives come from its narrow gap: hard negatives
   reach 72.8 while the weakest duplicate is 75.7.
 - The Hybrid leaves the widest gap, both in raw points (10.2) and after removing scale
   (0.55 vs 0.22 and 0.12). That is the evidence for using the hybrid that does not depend on
