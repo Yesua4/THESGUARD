@@ -351,12 +351,12 @@ const createUser = async e => {
       )}
 
       {/* Header */}
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px' }}>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:'10px', marginBottom:'16px' }}>
         <div style={{ fontSize:'18px', fontWeight:'700', color:'#0a1f44' }}>
           {user?.role === 'instructor' ? 'Student Accounts' : 'User Accounts'}
         </div>
         {['admin','instructor'].includes(user?.role) && (
-          <div style={{ display:'flex', gap:'8px' }}>
+          <div style={{ display:'flex', gap:'8px', flexWrap:'wrap' }}>
             <button onClick={() => { setNewUser({ name:'', email:'', password:'', roles:['student'], student_id:'', section:'', handled_sections:[] }); setShowAddUser(true) }}
               style={{ background:'linear-gradient(135deg,#0a1f44,#1040a0)', color:'#fff', border:'none', borderRadius:'8px', padding:'9px 16px', fontSize:'13px', fontWeight:'600', cursor:'pointer' }}>
               {user?.role === 'instructor' ? '+ Add Student' : '+ Add User'}
@@ -533,7 +533,7 @@ const createUser = async e => {
           </div>
 
           <div style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', overflow:'hidden' }}>
-            <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'13px' }}>
+            <table className="tg-stack-table" style={{ width:'100%', borderCollapse:'collapse', fontSize:'13px' }}>
               <thead>
                 <tr style={{ background:'#f8fafc' }}>
                   {['Name', ...(user?.role==='admin'?['Role']:[]), 'Email', 'Student ID', 'Section', 'Action'].map(h => (
@@ -548,17 +548,17 @@ const createUser = async e => {
                     onMouseOut={e => e.currentTarget.style.background='transparent'}>
                     {editingId === u.id ? (
                       <>
-                        <td style={{ padding:'8px 14px' }}><input name="name" value={editForm.name} onChange={handleEdit} style={{ ...inputStyle, padding:'6px 10px' }} /></td>
+                        <td data-label="Name" style={{ padding:'8px 14px' }}><input name="name" value={editForm.name} onChange={handleEdit} style={{ ...inputStyle, padding:'6px 10px' }} /></td>
                         {user?.role === 'admin' && (
-                          <td style={{ padding:'8px 14px' }}>
+                          <td data-label="Role" style={{ padding:'8px 14px' }}>
                             <RoleChecks compact roles={editForm.roles || []} disabled={u.id === user?.id}
                               onChange={roles => setEditForm({ ...editForm, roles })} />
                             {schoolAdmin && institutes.length > 0 && instituteSelect(editForm.institute_id, institute_id => setEditForm({ ...editForm, institute_id }), true)}
                           </td>
                         )}
-                        <td style={{ padding:'8px 14px' }}><input name="email" value={editForm.email} onChange={handleEdit} style={{ ...inputStyle, padding:'6px 10px' }} /></td>
-                        <td style={{ padding:'8px 14px' }}><input name="student_id" value={editForm.student_id} onChange={handleEdit} style={{ ...inputStyle, padding:'6px 10px' }} placeholder="e.g. 20-1234" /></td>
-                        <td style={{ padding:'8px 14px' }}>
+                        <td data-label="Email" style={{ padding:'8px 14px' }}><input name="email" value={editForm.email} onChange={handleEdit} style={{ ...inputStyle, padding:'6px 10px' }} /></td>
+                        <td data-label="Student ID" style={{ padding:'8px 14px' }}><input name="student_id" value={editForm.student_id} onChange={handleEdit} style={{ ...inputStyle, padding:'6px 10px' }} placeholder="e.g. 20-1234" /></td>
+                        <td data-label="Section" style={{ padding:'8px 14px' }}>
                           {user?.role === 'admin' && (editForm.roles || []).includes('instructor') ? (
                             <SectionPicker compact value={editForm.handled_sections} suggestions={knownSections}
                               onChange={handled_sections => setEditForm({ ...editForm, handled_sections })} />
@@ -588,7 +588,7 @@ const createUser = async e => {
                           </div>
                         </td>
                         {user?.role === 'admin' && (
-                          <td style={{ padding:'12px 14px' }}>
+                          <td data-label="Role" data-inline style={{ padding:'12px 14px' }}>
                             <div style={{ display:'flex', flexWrap:'wrap', gap:'4px' }}>
                               {userRoles(u).map(r => (
                                 <span key={r} title={userRoles(u).length > 1 && r === u.role ? 'Currently active role' : undefined}
@@ -599,9 +599,9 @@ const createUser = async e => {
                             </div>
                           </td>
                         )}
-                        <td style={{ padding:'12px 14px', color:'#64748b' }}>{u.email}</td>
-                        <td style={{ padding:'12px 14px', color:'#94a3b8' }}>{u.student_id || '—'}</td>
-                      <td style={{ padding:'12px 14px', color:'#94a3b8' }}>
+                        <td data-label="Email" data-inline style={{ padding:'12px 14px', color:'#64748b', overflowWrap:'anywhere' }}>{u.email}</td>
+                        <td data-label="Student ID" data-inline style={{ padding:'12px 14px', color:'#94a3b8' }}>{u.student_id || '—'}</td>
+                      <td data-label="Section" data-inline style={{ padding:'12px 14px', color:'#94a3b8' }}>
                         {handlesSections(u) && u.handled_sections?.length ? (
                           <div style={{ display:'flex', flexWrap:'wrap', gap:'4px' }} title="Sections this instructor handles">
                             {u.handled_sections.map(s => (
@@ -612,7 +612,7 @@ const createUser = async e => {
                       </td>
                       <td style={{ padding:'12px 14px' }}>
                         {canManageRow(u) ? (
-                        <div style={{ display:'flex', gap:'6px' }}>
+                        <div style={{ display:'flex', gap:'6px', flexWrap:'wrap' }}>
                           <button onClick={() => startEdit(u)}
     style={{ fontSize:'11px', padding:'5px 12px', borderRadius:'6px', border:'1.5px solid #e2e8f0', background:'#fff', cursor:'pointer', color:'#1d4ed8', fontWeight:'600' }}>Edit</button>
                             {canResetPassword(u) && (

@@ -132,3 +132,26 @@ body { font-family: 'Inter', 'Segoe UI', sans-serif; }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
+
+/* Tables that become one card per row on phones (give each <td> a
+   data-label; the header row is hidden and the label shows above the value). */
+@media (max-width: 640px) {
+  .tg-stack-table, .tg-stack-table tbody, .tg-stack-table tr, .tg-stack-table td { display: block; width: 100%; box-sizing: border-box; }
+  .tg-stack-table thead { display: none; }
+  .tg-stack-table tr { border: 1px solid #e8ecf2 !important; border-radius: 10px; margin-bottom: 10px; padding: 4px 0; background: #fff; }
+  .tg-stack-table td { min-width: 0 !important; padding: 6px 12px !important; }
+  .tg-stack-table td[data-label]::before {
+    content: attr(data-label); display: block; font-size: 10px; font-weight: 700; color: #94a3b8;
+    letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 2px;
+  }
+  /* Short values sit on the same line as their label. */
+  .tg-stack-table td[data-inline] { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .tg-stack-table td[data-inline]::before { margin-bottom: 0; }
+  .tg-stack-table td:empty { display: none; }
+}
+
+/* Narrow phones: the page title in the top bar gets the room; the avatar
+   stays and the profile menu still shows the name. */
+@media (max-width: 420px) {
+  .topbar-userinfo { display: none; }
+}

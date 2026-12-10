@@ -80,7 +80,7 @@ function EnhancedTopBar({
 
       {/* Page accent + label */}
       <div style={{ width: '3px', height: '18px', borderRadius: '2px', background: 'linear-gradient(180deg,#3b82f6,#8b5cf6)',flexShrink: 0 }} />
-      <div style={{ fontSize: '14px', fontWeight: '600', color: '#0a1f44' }}>{currentPageLabel}</div>
+      <div style={{ fontSize: '14px', fontWeight: '600', color: '#0a1f44', minWidth: 0, flexShrink: 1, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', lineHeight: 1.25 }}>{currentPageLabel}</div>
 
       <div style={{ flex: 1 }} />
 
@@ -200,7 +200,7 @@ function EnhancedTopBar({
           onMouseOut={e => { if (!profileOpen) { e.currentTarget.style.background = 'none'; e.currentTarget.style.borderColor = 'transparent' } }}
         >
           <UserAvatar user={user} size={30} fontSize={11} bg={meta.bg} color={meta.color} />
-          <div style={{ textAlign: 'left' }}>
+          <div className="topbar-userinfo" style={{ textAlign: 'left' }}>
             <div style={{ fontSize: '12px', fontWeight: '600', color: '#0a1f44', whiteSpace: 'nowrap', maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user?.name}</div>
             <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'capitalize' }}>{roleLabel}</div>
           </div>

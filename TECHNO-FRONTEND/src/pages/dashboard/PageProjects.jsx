@@ -365,7 +365,7 @@ function PageProjects() {
             </select>
           </div>
           <div style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', overflow:'hidden' }}>
-            <table style={{ width:'100%', borderCollapse:'collapse', fontSize:'13px' }}>
+            <table className="tg-stack-table" style={{ width:'100%', borderCollapse:'collapse', fontSize:'13px' }}>
               <thead>
                 <tr style={{ background:'#f8fafc' }}>
                   {['Title','Batch','Title Status','Status','Similarity'].map(h => (
@@ -386,12 +386,12 @@ function PageProjects() {
                     onMouseOut={e => e.currentTarget.style.background='transparent'}>
                     <td style={{ padding:'12px 14px', fontWeight:'600', color:'#0a1f44' }}>
                       {p.title}
-                      {p.is_final_title && <span title="Final title (set by faculty after the title defense)" style={{ marginLeft:'6px' }}><Icon name="award" /></span>}
+                      {!!p.is_final_title && <span title="Final title (set by faculty after the title defense)" style={{ marginLeft:'6px' }}><Icon name="award" /></span>}
                       {p.group?.recommended_for && <div style={{ marginTop:'4px' }}><RecommendedBadge group={p.group} /></div>}
                     </td>
-                    <td style={{ padding:'12px 14px', color:'#94a3b8' }}>{p.batch||'—'}</td>
-                    <td style={{ padding:'12px 14px' }}><span style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'600', ...titleBadge(p.title_status) }}>{humanStatus(p.title_status)}</span></td>
-                    <td style={{ padding:'12px 14px' }} onClick={e => { if (canChangeStatus) e.stopPropagation() }}>
+                    <td data-label="Batch" data-inline style={{ padding:'12px 14px', color:'#94a3b8' }}>{p.batch||'—'}</td>
+                    <td data-label="Title Status" data-inline style={{ padding:'12px 14px' }}><span style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'600', ...titleBadge(p.title_status) }}>{humanStatus(p.title_status)}</span></td>
+                    <td data-label="Status" data-inline style={{ padding:'12px 14px' }} onClick={e => { if (canChangeStatus) e.stopPropagation() }}>
                       {canChangeStatus && !isNotChosenTitle(p) ? (
                         <select value={p.status} onChange={e => updateStatus(p.id, e.target.value)} aria-label={`Status of ${p.title}`} title="Click to change the status"
                           style={{ fontSize:'11px', padding:'3px 6px', borderRadius:'20px', fontWeight:'600', border:'1px dashed rgba(15,23,42,0.25)', cursor:'pointer', fontFamily:'inherit', ...statusBadge(p.status) }}>
@@ -401,7 +401,7 @@ function PageProjects() {
                         <span style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'600', ...statusBadge(displayStatus(p)) }} title={isNotChosenTitle(p) ? 'The group chose another title as final. Not in the Capstone Archive.' : undefined}>{projectStatusLabel(p)}</span>
                       )}
                     </td>
-                    <td style={{ padding:'12px 14px' }}><span style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'600', ...scoreBadge(p.similarity_score) }}>{p.similarity_score}%</span></td>
+                    <td data-label="Similarity" data-inline style={{ padding:'12px 14px' }}><span style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'600', ...scoreBadge(p.similarity_score) }}>{p.similarity_score}%</span></td>
                     {user?.role === 'student' && (
                       <td style={{ padding:'12px 14px' }} onClick={e => e.stopPropagation()}>
                         {p.title_status === 'pending' ? (

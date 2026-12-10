@@ -238,7 +238,7 @@ function PageDashboard({ user, onNavigate }) {
                       <td style={{ padding: '11px 18px', color: '#94a3b8', fontWeight: '500', whiteSpace: 'nowrap' }}>{a.date}</td>
                       <td style={{ padding: '11px 18px', color: '#0a1f44', fontWeight: '500' }}>{a.activity}</td>
                       <td style={{ padding: '11px 18px' }}>
-                        <span style={{ fontSize: '11px', padding: '3px 10px', borderRadius: '20px', fontWeight: '600', textTransform: 'capitalize', ...statusStyle(a.status) }}>{humanStatus(a.status)}</span>
+                        <span style={{ fontSize: '11px', padding: '3px 10px', borderRadius: '20px', fontWeight: '600', textTransform: 'capitalize', whiteSpace: 'nowrap', ...statusStyle(a.status) }}>{humanStatus(a.status)}</span>
                       </td>
                     </tr>
                   ))}

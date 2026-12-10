@@ -84,13 +84,13 @@ function MinuteItemRow({ item, minute, user, isMember, canEdit, onSaved, onDelet
 
   return (
     <tr style={{ borderBottom:'1px solid #f1f5f9', verticalAlign:'top' }}>
-      <td style={{ padding:'10px 12px', fontSize:'12px' }}>
+      <td data-label="Panelist" style={{ padding:'10px 12px', fontSize:'12px' }}>
         <div style={{ fontWeight:'700', color:'#0a1f44' }}>{item.panelist_name}</div>
         {item.panelist_role && <div style={{ color:'#94a3b8', fontSize:'11px' }}>{item.panelist_role}</div>}
       </td>
-      <td style={{ padding:'10px 12px', fontSize:'12px', color:'#64748b' }}>{item.page_no || '—'}</td>
-      <td style={{ padding:'10px 12px', fontSize:'12px', color:'#334155', lineHeight:'1.6', whiteSpace:'pre-line' }}>{item.comment}</td>
-      <td style={{ padding:'10px 12px', fontSize:'12px', minWidth:'240px' }}>
+      <td data-label="Page No." style={{ padding:'10px 12px', fontSize:'12px', color:'#64748b' }}>{item.page_no || '—'}</td>
+      <td data-label="Comment" style={{ padding:'10px 12px', fontSize:'12px', color:'#334155', lineHeight:'1.6', whiteSpace:'pre-line' }}>{item.comment}</td>
+      <td data-label="Action/s Taken" style={{ padding:'10px 12px', fontSize:'12px', minWidth:'240px' }}>
         {item.status === 'pending' && item.return_note && (
           <div role="note" style={{ background:'#fff7ed', border:'1px solid #fed7aa', color:'#9a3412', borderRadius:'8px', padding:'6px 10px', marginBottom:'6px', fontSize:'11px' }}>
             <strong>Returned:</strong> {item.return_note}
@@ -135,7 +135,7 @@ function MinuteItemRow({ item, minute, user, isMember, canEdit, onSaved, onDelet
           </div>
         )}
       </td>
-      <td style={{ padding:'10px 12px', minWidth:'150px' }}>
+      <td data-label="Status" style={{ padding:'10px 12px', minWidth:'150px' }}>
         <span style={{ fontSize:'11px', padding:'3px 10px', borderRadius:'20px', fontWeight:'700', background:status.background, color:status.color, display:'inline-block' }}>{status.label}</span>
         <ol aria-label="Verification steps" style={{ listStyle:'none', margin:'8px 0 0', padding:0, display:'flex', flexDirection:'column', gap:'3px' }}>
           {steps.map(([label, done, who]) => (
@@ -332,7 +332,7 @@ function MinutesTab({ project, user }) {
             <div style={{ fontSize:'12px', color:'#94a3b8', padding:'8px 0' }}>No comments yet.</div>
           ) : (
             <div style={{ overflowX:'auto' }}>
-              <table style={{ width:'100%', borderCollapse:'collapse' }}>
+              <table className="tg-stack-table" style={{ width:'100%', borderCollapse:'collapse' }}>
                 <thead>
                   <tr style={{ background:'#f8fafc' }}>
                     {['Panelist', 'Page No.', 'Comments / Suggestions / Recommendations', 'Action/s Taken', 'Status'].map(h => (
@@ -433,7 +433,7 @@ function ChecklistTab({ projectId, type, user }) {
                 </div>
                 <div style={{ fontSize:'11px', color:'#94a3b8' }}>
                   {ROLE_LABELS[item.responsible_role] || item.responsible_role}
-                  {item.is_done && item.completer && ` · signed off by ${item.completer.name} on ${formatDate(item.done_at)}`}
+                  {!!item.is_done && item.completer && ` · signed off by ${item.completer.name} on ${formatDate(item.done_at)}`}
                 </div>
               </div>
               {canCustomize && item.item_key === null && (

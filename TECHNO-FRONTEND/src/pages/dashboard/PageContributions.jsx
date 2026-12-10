@@ -110,17 +110,17 @@ function PageContributions() {
 
   return (
     <div>
-      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'16px' }}>
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:'10px', marginBottom:'16px' }}>
         <div style={{ fontSize:'18px', fontWeight:'700', color:'#0a1f44' }}>
           {user?.role === 'student' ? 'My Contributions' : 'Contribution Analytics'}
         </div>
         {['admin','adviser','instructor'].includes(user?.role) && (
-          <div style={{ display:'flex', gap:'8px' }}>
+          <div style={{ display:'flex', gap:'8px', flexWrap:'wrap', flex:'1 1 260px', justifyContent:'flex-end', minWidth:0 }}>
             <input
               value={projectSearch}
               onChange={e => setProjectSearch(e.target.value)}
               placeholder="Search projects..."
-              style={{ border:'1.5px solid #e2e8f0', borderRadius:'8px', padding:'8px 12px', fontSize:'13px', outline:'none', background:'#f8fafc', width:'180px' }}
+              style={{ border:'1.5px solid #e2e8f0', borderRadius:'8px', padding:'8px 12px', fontSize:'13px', outline:'none', background:'#f8fafc', flex:'1 1 140px', minWidth:0, maxWidth:'220px' }}
             />
             <select value={selectedProject} onChange={e => {
             setSelected(e.target.value)
@@ -129,7 +129,7 @@ function PageContributions() {
             if (proj?.github_url) fetchGithub(proj.github_url)
             else setGithubData(null)
           }}
-              style={{ border:'1.5px solid #e2e8f0', borderRadius:'8px', padding:'8px 12px', fontSize:'13px', outline:'none', background:'#f8fafc', maxWidth:'260px' }}>
+              style={{ border:'1.5px solid #e2e8f0', borderRadius:'8px', padding:'8px 12px', fontSize:'13px', outline:'none', background:'#f8fafc', flex:'1 1 160px', minWidth:0, maxWidth:'260px' }}>
               <option value="">All projects</option>
               {projects
                 .filter(p => p.title?.toLowerCase().includes(projectSearch.toLowerCase()))

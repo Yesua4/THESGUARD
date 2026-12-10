@@ -212,18 +212,18 @@ function PageArchive() {
       )}
 
       {/* Filters */}
-      <div style={{ display:'flex', gap:'10px', marginBottom:'12px' }}>
+      <div style={{ display:'flex', gap:'10px', marginBottom:'12px', flexWrap:'wrap' }}>
         <input value={search} onChange={e => setSearch(e.target.value)}
-          style={{ ...inputStyle, flex:1 }} placeholder="Search by title or keywords..." />
-        <select value={yearFilter} onChange={e => setYear(e.target.value)} style={inputStyle}>
+          style={{ ...inputStyle, flex:'1 1 220px', minWidth:0 }} placeholder="Search by title or keywords..." />
+        <select value={yearFilter} onChange={e => setYear(e.target.value)} style={{ ...inputStyle, flex:'1 1 140px', minWidth:0 }}>
           <option value="">All academic years</option>
           {years.map(y => <option key={y} value={y}>{y}</option>)}
         </select>
-        <select value={programFilter} onChange={e => setProgram(e.target.value)} style={inputStyle}>
+        <select value={programFilter} onChange={e => setProgram(e.target.value)} style={{ ...inputStyle, flex:'1 1 140px', minWidth:0 }}>
           <option value="">All programs</option>
           {programs.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select>
-        <select value={adviserFilter} onChange={e => setAdviser(e.target.value)} style={inputStyle}>
+        <select value={adviserFilter} onChange={e => setAdviser(e.target.value)} style={{ ...inputStyle, flex:'1 1 140px', minWidth:0 }}>
           <option value="">All advisers</option>
           {advisers.map(a => <option key={a} value={a}>{a}</option>)}
         </select>
