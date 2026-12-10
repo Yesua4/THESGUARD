@@ -94,7 +94,7 @@ useEffect(() => {
       </div>
       <div>
         <label style={labelStyle}>Objectives (one per line)</label>
-        <textarea name="objectives" value={form.objectives} onChange={handle} style={{ ...inputStyle, height: '80px', resize: 'none' }} placeholder="List objectives..." />
+        <textarea name="objectives" value={form.objectives} onChange={handle} style={{ ...inputStyle, height: '80px', resize: 'none' }} placeholder={"One objective per line, e.g.\n1. To develop a web-based...\n2. To allow advisers to..."} />
       </div>
       <div>
         <label style={labelStyle}>Keywords</label>
