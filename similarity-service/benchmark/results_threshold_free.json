@@ -1,0 +1,60 @@
+{
+  "n_pairs": 47,
+  "source": "results_pooled.json",
+  "methods": {
+    "tfidf": {
+      "roc_auc": 1.0,
+      "roc_auc_vs_hard_negatives": 1.0,
+      "average_precision": 1.0,
+      "duplicate_scores": {
+        "min": 23.76,
+        "max": 54.04,
+        "mean": 37.59
+      },
+      "non_duplicate_scores": {
+        "min": 3.52,
+        "max": 20.67,
+        "mean": 10.89
+      },
+      "hard_negative_max": 20.67,
+      "margin_lowest_duplicate_minus_highest_hard_negative": 3.09,
+      "standardized_margin": 0.224
+    },
+    "sbert": {
+      "roc_auc": 1.0,
+      "roc_auc_vs_hard_negatives": 1.0,
+      "average_precision": 1.0,
+      "duplicate_scores": {
+        "min": 75.66,
+        "max": 90.44,
+        "mean": 84.6
+      },
+      "non_duplicate_scores": {
+        "min": 16.62,
+        "max": 72.8,
+        "mean": 39.03
+      },
+      "hard_negative_max": 72.8,
+      "margin_lowest_duplicate_minus_highest_hard_negative": 2.86,
+      "standardized_margin": 0.116
+    },
+    "hybrid": {
+      "roc_auc": 1.0,
+      "roc_auc_vs_hard_negatives": 1.0,
+      "average_precision": 1.0,
+      "duplicate_scores": {
+        "min": 52.82,
+        "max": 72.24,
+        "mean": 61.1
+      },
+      "non_duplicate_scores": {
+        "min": 11.5,
+        "max": 42.61,
+        "mean": 24.96
+      },
+      "hard_negative_max": 42.61,
+      "margin_lowest_duplicate_minus_highest_hard_negative": 10.21,
+      "standardized_margin": 0.546
+    }
+  }
+}

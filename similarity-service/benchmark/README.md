@@ -57,3 +57,33 @@ at the strict 60% cutoff still land in the Moderate tier, which routes to advise
 rather than silently approving the submission. See Chapter 2 of the manuscript for the
 full discussion, including the comparison against SBERT-only (100% across all metrics)
 and TF-IDF-only (0% recall) at the same threshold.
+
+## Threshold-independent comparison (pre-deployment defense, items 22-23)
+
+`run_threshold_free_metrics.py` compares the three methods with metrics that do not depend
+on the 60% cutoff, reading the per-pair scores already in `results_pooled.json` (47 pairs:
+15 duplicates, 16 easy negatives, 16 real arXiv hard negatives). It writes
+`results_threshold_free.json`. No threshold is chosen from this data.
+
+| Method | ROC-AUC | Average Precision | Lowest duplicate | Highest hard negative | Margin | Scale-free margin* |
+|---|---|---|---|---|---|---|
+| TF-IDF | 1.000 | 1.000 | 23.8 | 20.7 | 3.1 | 0.22 |
+| SBERT | 1.000 | 1.000 | 75.7 | 72.8 | 2.9 | 0.12 |
+| Hybrid | 1.000 | 1.000 | 52.8 | 42.6 | 10.2 | 0.55 |
+
+\* margin ÷ standard deviation of all 47 scores for that method.
+
+How to read it:
+
+- All three methods **rank** every duplicate above every non-duplicate (ROC-AUC = AP = 1.0;
+  cross-checked with scikit-learn). On this set they differ in where their scores fall on
+  the 0-100 scale and in how wide the gap is, not in ranking.
+- TF-IDF's 0% recall at 60% is a **scale** effect: its paraphrase scores (≤ 28) sit far below
+  the production cutoff. SBERT's 3 false positives come from its narrow gap: hard negatives
+  reach 72.8 while the weakest duplicate is 75.7.
+- The Hybrid leaves the widest gap, both in raw points (10.2) and after removing scale
+  (0.55 vs 0.22 and 0.12). That is the evidence for using the hybrid that does not depend on
+  where the threshold is placed.
+- With 47 pairs these ranking metrics are saturated (all 1.0), so they cannot rank the
+  methods further. The larger, independently written benchmark (100+ pairs) is still needed
+  before stronger claims are made.
