@@ -6,6 +6,50 @@ import { useProjectsChannel } from '../../hooks/useProjectChannel'
 import Icon from '../../components/Icon'
 import { SkeletonCards } from '../../components/Skeleton'
 
+const initials = name => (name || '?').split(' ').map(x => x[0]).join('').slice(0, 2)
+
+function groupByProject(rows) {
+  const blocks = new Map()
+  for (const r of rows) {
+    if (!blocks.has(r.project_id)) blocks.set(r.project_id, { project_id: r.project_id, project: r.project, group: r.group, total: r.project_total, rows: [] })
+    blocks.get(r.project_id).rows.push(r)
+  }
+  return [...blocks.values()]
+}
+
+// Panel recommendation 26: say plainly how a share is worked out.
+function HowComputed() {
+  const [open, setOpen] = useState(false)
+  return (
+    <div style={{ marginBottom:'16px', background:'#f8fafc', border:'1px solid #e2e8f0', borderRadius:'10px', fontSize:'12px', color:'#475569' }}>
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+        style={{ width:'100%', textAlign:'left', background:'none', border:'none', padding:'10px 12px', fontSize:'12px', fontWeight:'700', color:'#1d4ed8', cursor:'pointer' }}>
+        {open ? '▾' : '▸'} How is a student's share computed?
+      </button>
+      {open && (
+        <div style={{ padding:'0 12px 12px', lineHeight:1.6 }}>
+          <div>ThesisGuard logs an activity each time a student:</div>
+          <ul style={{ margin:'4px 0 8px', paddingLeft:'18px' }}>
+            <li>submits a proposal or chooses the final title,</li>
+            <li>uploads a new document version or edits a document,</li>
+            <li>writes a comment on a document,</li>
+            <li>finishes a task or a checklist item,</li>
+            <li>marks a panel recommendation as addressed.</li>
+          </ul>
+          <div style={{ background:'#fff', border:'1px solid #e2e8f0', borderRadius:'8px', padding:'8px 10px', fontWeight:'600', color:'#0a1f44' }}>
+            Share = the student's activities ÷ all students' activities in the same project × 100
+          </div>
+          <div style={{ marginTop:'8px' }}>
+            Each activity counts once. Shares in a project add up to 100%. Advisers', instructors' and panelists'
+            actions are not counted. A count shows how active a student is in the system, not the quality of
+            the work, so read it together with the adviser's own assessment.
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function PageContributions() {
   const { user } = useAuth()
   const [data, setData]                 = useState(null)
@@ -17,6 +61,9 @@ function PageContributions() {
   const [githubLoading, setGithubLoading] = useState(false)
 
   const colors = ['#1d4ed8','#0891b2','#059669','#d97706','#dc2626']
+  const labelOf = action => data?.action_labels?.[action] || action.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
+  // Header per project only when more than one project is on screen.
+  const showProjectHeaders = new Set((data?.analytics || []).map(a => a.project_id)).size > 1
 
   const load = (pid='', silent=false) => {
     if (!silent) setLoading(true)
@@ -102,38 +149,59 @@ function PageContributions() {
 
       {loading ? (
         <SkeletonCards count={4} columns={2} label="Loading contributions" />
-      ) : !data || data.total === 0 ? (
+      ) : !data || data.analytics.length === 0 ? (
         <div style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', padding:'48px', textAlign:'center', color:'#94a3b8', fontSize:'13px' }}>
-          No contributions yet. Activities are logged automatically when documents are uploaded.
+          No student contributions yet. Activities are logged automatically when students upload or edit documents, finish tasks, and address panel recommendations.
         </div>
       ) : (
         <div className="dg-grid-2" style={{ display:'grid', gap:'14px' }}>
-          {/* Breakdown */}
+          {/* Breakdown, one block per project */}
           <div style={{ background:'#fff', borderRadius:'14px', border:'1px solid #e8ecf2', overflow:'hidden' }}>
             <div style={{ background:'linear-gradient(135deg,#0a1f44,#1040a0)', padding:'14px 18px' }}>
-              <div style={{ fontSize:'13px', fontWeight:'700', color:'#fff' }}>Contribution Breakdown</div>
+              <div style={{ fontSize:'13px', fontWeight:'700', color:'#fff' }}>Contribution Breakdown (students only)</div>
             </div>
             <div style={{ padding:'18px' }}>
-              {data.analytics.map((a, i) => (
-                <div key={a.user_id} style={{ marginBottom:'16px' }}>
-                  <div style={{ display:'flex', alignItems:'center', gap:'10px', marginBottom:'6px' }}>
-                    <div style={{ width:'28px', height:'28px', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'10px', fontWeight:'700', color:'#fff', flexShrink:0, background:colors[i%colors.length] }}>
-                      {a.name.split(' ').map(x=>x[0]).join('').slice(0,2)}
+              <HowComputed />
+              {groupByProject(data.analytics).map(block => (
+                <div key={block.project_id} style={{ marginBottom:'18px' }}>
+                  {showProjectHeaders && (
+                    <div style={{ fontSize:'12px', fontWeight:'700', color:'#475569', margin:'0 0 10px', paddingBottom:'6px', borderBottom:'1px solid #f1f5f9' }}>
+                      {block.project}{block.group ? ` — ${block.group}` : ''}
+                      <span style={{ fontWeight:'500', color:'#94a3b8' }}> · {block.total} student activities</span>
                     </div>
-                    <span style={{ fontSize:'13px', fontWeight:'600', color:'#0a1f44', flex:1 }}>{a.name}</span>
-                    <span style={{ fontSize:'14px', fontWeight:'800', color:colors[i%colors.length] }}>{a.percentage}%</span>
-                  </div>
-                  <div style={{ display:'flex', alignItems:'center', gap:'8px' }}>
-                    <div style={{ flex:1, height:'8px', background:'#f1f5f9', borderRadius:'8px', overflow:'hidden' }}>
-                      <div style={{ height:'100%', borderRadius:'8px', background:colors[i%colors.length], width:`${a.percentage}%`, transition:'width 0.5s ease' }} />
+                  )}
+                  {block.rows.map((a, i) => (
+                    <div key={a.user_id} style={{ marginBottom:'14px' }}>
+                      <div style={{ display:'flex', alignItems:'center', gap:'10px', marginBottom:'6px' }}>
+                        <div style={{ width:'28px', height:'28px', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'10px', fontWeight:'700', color:'#fff', flexShrink:0, background:colors[i%colors.length] }}>
+                          {initials(a.name)}
+                        </div>
+                        <span style={{ fontSize:'13px', fontWeight:'600', color:'#0a1f44', flex:1, minWidth:0 }}>{a.name}</span>
+                        <span style={{ fontSize:'14px', fontWeight:'800', color:colors[i%colors.length] }}>{a.percentage}%</span>
+                      </div>
+                      <div style={{ display:'flex', alignItems:'center', gap:'8px' }}>
+                        <div style={{ flex:1, height:'8px', background:'#f1f5f9', borderRadius:'8px', overflow:'hidden' }}>
+                          <div style={{ height:'100%', borderRadius:'8px', background:colors[i%colors.length], width:`${a.percentage}%`, transition:'width 0.5s ease' }} />
+                        </div>
+                        <span style={{ fontSize:'11px', color:'#94a3b8', flexShrink:0 }}>
+                          {a.count} of {a.project_total}
+                        </span>
+                      </div>
+                      {a.count > 0 ? (
+                        <div style={{ display:'flex', flexWrap:'wrap', gap:'4px', marginTop:'6px' }}>
+                          {Object.entries(a.by_action || {}).map(([action, n]) => (
+                            <span key={action} style={{ fontSize:'10.5px', color:'#475569', background:'#f1f5f9', borderRadius:'999px', padding:'2px 8px' }}>
+                              {labelOf(action)} × {n}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize:'11px', color:'#d97706', marginTop:'4px' }}>No recorded activity yet</div>
+                      )}
                     </div>
-                    <span style={{ fontSize:'11px', color:'#94a3b8', flexShrink:0 }}>{a.count} activities</span>
-                  </div>
+                  ))}
                 </div>
               ))}
-              <div style={{ paddingTop:'12px', borderTop:'1px solid #f1f5f9', fontSize:'11px', color:'#94a3b8' }}>
-                Based on {data.total} total recorded activities
-              </div>
             </div>
           </div>
 
@@ -150,11 +218,11 @@ function PageContributions() {
                   {data.activities.map((a, i) => (
                     <div key={i} style={{ display:'flex', gap:'10px', padding:'10px 0', borderBottom:'1px solid #f8fafc' }}>
                       <div style={{ width:'26px', height:'26px', borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'10px', fontWeight:'700', color:'#fff', flexShrink:0, marginTop:'1px', background:colors[i%colors.length] }}>
-                        {a.name.split(' ').map(x=>x[0]).join('').slice(0,2)}
+                        {initials(a.name)}
                       </div>
                       <div style={{ flex:1, minWidth:0 }}>
                         <div style={{ fontSize:'13px', fontWeight:'600', color:'#0a1f44' }}>{a.name}</div>
-                        <div style={{ fontSize:'11px', color:'#64748b', marginTop:'1px' }}>{a.action} — {a.description}</div>
+                        <div style={{ fontSize:'11px', color:'#64748b', marginTop:'1px' }}>{a.label || a.action} — {a.description}</div>
                       </div>
                       <div style={{ fontSize:'11px', color:'#94a3b8', flexShrink:0, whiteSpace:'nowrap' }}>{a.date}</div>
                     </div>
