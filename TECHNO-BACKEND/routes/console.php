@@ -18,3 +18,7 @@ Artisan::command('inspire', function () {
 Schedule::command('backup:clean')->weeklyOn(0, '01:30')->timezone('Asia/Manila')->withoutOverlapping()->onOneServer();
 Schedule::command('backup:run --only-db')->weeklyOn(0, '02:00')->timezone('Asia/Manila')->withoutOverlapping()->onOneServer();
 Schedule::command('backup:monitor')->weeklyOn(0, '03:00')->timezone('Asia/Manila')->onOneServer();
+
+// Time-based notifications: defense reminders (24 hours ahead) and task
+// deadline reminders (the day before). Each is sent once.
+Schedule::command('notifications:send-reminders')->hourly()->timezone('Asia/Manila')->withoutOverlapping()->onOneServer();

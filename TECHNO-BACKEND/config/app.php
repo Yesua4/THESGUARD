@@ -15,6 +15,10 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
+    // The SPA's address: links in emails (verify, reset, sign in) and the
+    // email logo point here.
+    'frontend_url' => rtrim(env('FRONTEND_URL', 'http://localhost:5173'), '/'),
+
     // The ThesisGuard owner(s): only these accounts see the directory of all
     // schools (/thesisguard-admin). Comma-separated emails, set in Railway.
     'owner_emails' => array_values(array_filter(array_map(

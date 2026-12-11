@@ -132,7 +132,19 @@ class ProjectController extends Controller {
         return response()->json($projects);
     }
 
+    // Bulk work: one audit entry for the whole import, not one per row.
     public function importArchived(Request $request) {
+        $response = app(\App\Services\AuditLogger::class)->quietly(fn () => $this->runImportArchived($request));
+        if ($response instanceof \Illuminate\Http\JsonResponse) {
+            $ok = $response->getStatusCode() < 300;
+            app(\App\Services\AuditLogger::class)->log('imported', 'Archive',
+                'Imported archived projects: ' . ($response->getData(true)['message'] ?? ($ok ? 'done' : 'failed')),
+                ['status' => $ok ? 'success' : 'failed']);
+        }
+        return $response;
+    }
+
+    private function runImportArchived(Request $request) {
         $user = $request->user();
         abort_unless(in_array($user->role, ['admin', 'instructor']), 403, 'Only administrators and instructors can import archived projects.');
 

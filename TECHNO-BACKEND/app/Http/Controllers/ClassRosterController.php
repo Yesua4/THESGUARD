@@ -15,7 +15,19 @@ class ClassRosterController extends Controller {
         abort_unless($user->school_id, 403, 'Your account is not attached to a school.');
     }
 
+    // Bulk work: one audit entry for the whole import, not one per row.
     public function import(Request $request, ClassRosterService $roster) {
+        $response = app(\App\Services\AuditLogger::class)->quietly(fn () => $this->runImport($request, $roster));
+        if ($response instanceof \Illuminate\Http\JsonResponse) {
+            $ok = $response->getStatusCode() < 300;
+            app(\App\Services\AuditLogger::class)->log('imported', 'Class Roster',
+                'Imported a class list: ' . ($response->getData(true)['message'] ?? ($ok ? 'done' : 'failed')),
+                ['status' => $ok ? 'success' : 'failed']);
+        }
+        return $response;
+    }
+
+    private function runImport(Request $request, ClassRosterService $roster) {
         $user = $request->user();
         $this->assertStaff($user);
 

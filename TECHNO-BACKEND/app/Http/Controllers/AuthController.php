@@ -1,6 +1,8 @@
 <?php
 namespace App\Http\Controllers;
 use App\Models\User;
+use App\Services\AccountSecurityService;
+use App\Services\AuditLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -9,7 +11,11 @@ use Laravel\Socialite\Facades\Socialite;
 class AuthController extends Controller {
 
     private function pepper(): string {
-        return env('PASSWORD_PEPPER', '');
+        return AccountSecurityService::pepper();
+    }
+
+    private function audit(): AuditLogger {
+        return app(AuditLogger::class);
     }
 
     // Student self-registration. The student gives their name, Student No.
@@ -47,6 +53,11 @@ class AuthController extends Controller {
         $user = User::create($data);
         $user->forceFill(['awaiting_enrollment' => true])->save();
         $user->syncRoles(['student']);
+        // They confirm the email address before anything else opens up.
+        $sent = app(AccountSecurityService::class)->sendVerificationLink($user);
+        $this->audit()->log('registered', 'Authentication', "{$user->name} registered a student account ({$user->email}); verification email " . ($sent ? 'sent' : 'could not be sent'), [
+            'user' => $user, 'subject' => $user, 'status' => $sent ? 'success' : 'warning',
+        ]);
         if ($entry = $roster->claimForNewStudent($user)) {
             app(\App\Services\LiveUpdateService::class)->directory($entry->school_id, 'student_registered');
         }
@@ -63,13 +74,33 @@ class AuthController extends Controller {
             'password' => 'required',
         ]);
         $user = User::where('email', $request->email)->first();
-        if (!$user || !Hash::check($request->password . $this->pepper(), $user->password))
+        if (!$user || !Hash::check($request->password . $this->pepper(), $user->password)) {
+            $this->audit()->log('login_failed', 'Authentication', 'Failed sign-in for ' . $request->email . ($user ? ' (wrong password)' : ' (no such account)'), [
+                'user' => $user, 'status' => 'failed', 'actor_name' => $request->email, 'actor_role' => 'guest',
+            ]);
             throw ValidationException::withMessages(['email' => 'Invalid credentials.']);
+        }
+        // A system-emailed temporary password stops working after it expires.
+        if ($user->must_change_password && $user->temp_password_expires_at && now()->greaterThan($user->temp_password_expires_at)) {
+            $this->audit()->log('login_failed', 'Authentication', "{$user->name} tried to sign in with an expired temporary password", ['user' => $user, 'status' => 'failed']);
+            throw ValidationException::withMessages(['email' => 'Your temporary password has expired. Use "Forgot password" to get a reset link, or ask your administrator to send a new one.']);
+        }
+        // Signing in with a temporary password that was only ever sent to
+        // this address proves the address is theirs.
+        if (!$user->email_verified_at && $user->temp_password_expires_at) {
+            $user->forceFill(['email_verified_at' => now()])->save();
+        }
+        // Still unverified (e.g. an imported account) and no live link yet:
+        // send one now, so the "verify your email" screen has one waiting.
+        if (!$user->email_verified_at && (!$user->email_verification_expires_at || now()->greaterThan($user->email_verification_expires_at))) {
+            app(AccountSecurityService::class)->sendVerificationLink($user);
+        }
         // Still on the shared default password -> must choose their own now.
         if (!$user->must_change_password && hash_equals(User::DEFAULT_PASSWORD, (string) $request->password)) {
             $user->forceFill(['must_change_password' => true])->save();
         }
         $token = $user->createToken('auth_token')->plainTextToken;
+        $this->audit()->log('login', 'Authentication', "{$user->name} signed in", ['user' => $user]);
 
         $schoolInfo = null;
         if ($user->school_id) {
@@ -124,6 +155,7 @@ class AuthController extends Controller {
             if ($user->acting_role !== $acting) {
                 $user->forceFill(['acting_role' => $acting])->save();
                 app(\App\Services\LiveUpdateService::class)->account($user->id, 'role_switched');
+                $this->audit()->log('role_switched', 'Authentication', "{$user->name} switched to the {$data['role']} screens", ['user' => $user]);
             }
         } elseif ($user->role !== $data['role']) {
             $user->role = $data['role'];
@@ -166,11 +198,17 @@ class AuthController extends Controller {
             ]);
         }
 
+        // Google has already confirmed this address.
+        if (!$user->email_verified_at) {
+            $user->forceFill(['email_verified_at' => now()])->save();
+        }
         $token = $user->createToken('auth_token')->plainTextToken;
+        $this->audit()->log('login', 'Authentication', "{$user->name} signed in with Google", ['user' => $user]);
         return redirect($frontend . '/oauth-callback?token=' . urlencode($token));
     }
 
     public function logout(Request $request) {
+        $this->audit()->log('logout', 'Authentication', "{$request->user()->name} signed out");
         $request->user()->currentAccessToken()->delete();
         return response()->json(['message' => 'Logged out']);
     }
@@ -295,7 +333,9 @@ class AuthController extends Controller {
         $data = $request->validate([
             'name'       => 'required|string|max:255',
             'email'      => 'required|email|unique:users,email',
-            'password'   => 'required|min:12',
+            // Normally left out: the system generates a temporary password
+            // and emails it. Kept for older clients and scripts.
+            'password'   => 'nullable|min:12',
             'role'       => 'required_without:roles|in:' . implode(',', User::ROLES),
             'roles'      => 'required_without:role|array|min:1',
             'roles.*'    => 'string|in:' . implode(',', User::ROLES),
@@ -338,14 +378,31 @@ class AuthController extends Controller {
         $data['school_id'] = $caller->school_id ?? null;
         // Not chosen -> the creator's own institute.
         $data['institute_id'] = $this->allowedInstitute($caller, array_key_exists('institute_id', $data) ? $data['institute_id'] : $caller->institute_id);
-        $data['password']  = Hash::make($data['password'] . $this->pepper());
+        $chosenPassword = $data['password'] ?? null;
+        $data['password']  = Hash::make(($chosenPassword ?? \Illuminate\Support\Str::random(40)) . $this->pepper());
         $user = User::create($data);
-        // The admin/instructor chose this password -> the person picks their own at first sign-in.
+        // Someone else set this password -> the person picks their own at first sign-in.
         $user->forceFill(['must_change_password' => true])->save();
         $user->syncRoles($roles);
         $this->applyHandledSections($user, $handledSections);
+
+        // Normal case: a secure temporary password, emailed to the person.
+        $emailed = false;
+        $temp = null;
+        if ($chosenPassword === null) {
+            [$temp, $emailed] = app(AccountSecurityService::class)->issueTemporaryPassword($user, $caller, false);
+        }
+        $this->audit()->log('created', 'User Accounts', "Created account for {$user->name} ({$user->email}) as " . implode(', ', $roles)
+            . ($chosenPassword === null ? ($emailed ? '; temporary password emailed' : '; temporary password could NOT be emailed') : ''), [
+            'subject' => $user, 'status' => ($chosenPassword === null && !$emailed) ? 'warning' : 'success',
+        ]);
         app(\App\Services\LiveUpdateService::class)->directory($user->school_id, 'user_created');
-        return response()->json($user->fresh()->append(['roles', 'handled_sections']), 201);
+
+        $body = $user->fresh()->append(['roles', 'handled_sections'])->toArray();
+        $body['temporary_password_emailed'] = $emailed;
+        // Only if the email failed does the staff member see it, to pass on.
+        if ($chosenPassword === null && !$emailed) $body['temporary_password'] = $temp;
+        return response()->json($body, 201);
     }
 
     // "Reset password" in User/Student Accounts: sets a one-time temporary
@@ -364,22 +421,22 @@ class AuthController extends Controller {
         }
         $this->assertAdminCanManage($caller, $user);
 
-        // Easy to read out loud or type: no 0/O, 1/l/I.
-        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-        $temp = '';
-        for ($n = 0; $n < 12; $n++) $temp .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-        $temp = substr($temp, 0, 4) . '-' . substr($temp, 4, 4) . '-' . substr($temp, 8, 4);
-
-        $user->forceFill([
-            'password' => Hash::make($temp . $this->pepper()),
-            'must_change_password' => true,
-        ])->save();
-        $user->tokens()->delete(); // signed out on every device
-
-        return response()->json([
-            'message' => "Password reset for {$user->name}.",
-            'temporary_password' => $temp,
+        // New temporary password, signed out on every device, emailed.
+        [$temp, $emailed] = app(AccountSecurityService::class)->issueTemporaryPassword($user, $caller, true);
+        $this->audit()->log('password_reset', 'User Accounts', "Reset the password of {$user->name} ({$user->email}); temporary password " . ($emailed ? 'emailed' : 'could NOT be emailed'), [
+            'subject' => $user, 'status' => $emailed ? 'success' : 'warning',
         ]);
+        app(\App\Services\NotificationService::class)->send($user->id, 'security', 'Your password was reset',
+            "{$caller->name} reset your password. Sign in with the temporary password sent to your email, then choose your own.");
+
+        $body = [
+            'message' => $emailed
+                ? "Password reset for {$user->name}. A temporary password was emailed to {$user->email}."
+                : "Password reset for {$user->name}, but the email could not be sent. Give them this temporary password.",
+            'temporary_password_emailed' => $emailed,
+        ];
+        if (!$emailed) $body['temporary_password'] = $temp;
+        return response()->json($body);
     }
 
     public function deleteUser(Request $request, $id) {
@@ -463,12 +520,58 @@ class AuthController extends Controller {
             return response()->json(['message' => $msg, 'errors' => ['new_password' => [$msg]]], 422);
         }
 
+        $wasTemporary = (bool) $user->must_change_password;
         $user->forceFill([
             'password' => Hash::make($request->new_password . $this->pepper()),
             'must_change_password' => false,
+            'temp_password_expires_at' => null, // the temporary one is gone for good
         ])->save();
+        $this->audit()->log('password_changed', 'Authentication', $wasTemporary
+            ? "{$user->name} replaced their temporary password with their own"
+            : "{$user->name} changed their password", ['subject' => $user]);
+        app(\App\Services\NotificationService::class)->send($user->id, 'security', 'Your password was changed',
+            'Your ThesisGuard password was just changed. If this was not you, use Forgot password right away and tell your administrator.');
 
         return response()->json(['message' => 'Password changed successfully.', 'user' => $user->fresh()->append(['roles', 'handled_sections'])]);
+    }
+
+    // The link in the verification email (opened on the frontend's
+    // /verify-email page, which posts here). Public: the token is the proof.
+    public function verifyEmail(Request $request) {
+        $data = $request->validate(['email' => 'required|email', 'token' => 'required|string|max:200']);
+        [$result, $user] = app(AccountSecurityService::class)->verify($data['email'], $data['token']);
+
+        if ($result === 'verified' || $result === 'already') {
+            if ($result === 'verified') {
+                $this->audit()->log('email_verified', 'Authentication', "{$user->name} verified their email address ({$user->email})", ['user' => $user, 'subject' => $user]);
+                // A tab waiting on "verify your email" moves on by itself.
+                app(\App\Services\LiveUpdateService::class)->account($user->id, 'email_verified');
+            }
+            return response()->json(['message' => $result === 'verified'
+                ? 'Your email address is verified. You can now sign in.'
+                : 'Your email address was already verified. You can sign in.', 'status' => $result]);
+        }
+
+        $this->audit()->log('email_verified', 'Authentication', "Email verification failed for {$data['email']} ({$result} link)", [
+            'user' => $user, 'actor_name' => $data['email'], 'actor_role' => 'guest', 'status' => 'failed',
+        ]);
+        $msg = $result === 'expired'
+            ? 'This verification link has expired. Sign in and choose "Send a new link".'
+            : 'This verification link is not valid, or a newer one was sent. Use the latest email, or sign in and choose "Send a new link".';
+        return response()->json(['message' => $msg, 'status' => $result], 422);
+    }
+
+    public function resendVerification(Request $request) {
+        $user = $request->user();
+        if ($user->email_verified_at) {
+            return response()->json(['message' => 'Your email address is already verified.']);
+        }
+        $sent = app(AccountSecurityService::class)->sendVerificationLink($user);
+        $this->audit()->log('verification_sent', 'Authentication', "New verification link " . ($sent ? 'sent' : 'could not be sent') . " to {$user->email}", [
+            'subject' => $user, 'status' => $sent ? 'success' : 'failed',
+        ]);
+        abort_unless($sent, 503, 'The email could not be sent right now. Please try again in a few minutes.');
+        return response()->json(['message' => "We sent a new verification link to {$user->email}. It expires in " . AccountSecurityService::VERIFY_HOURS . ' hours.']);
     }
 
     // Sends a reset link (via User::sendPasswordResetNotification, overridden
@@ -484,6 +587,17 @@ class AuthController extends Controller {
         // email that will never come. (The route is rate-limited to 10 tries
         // a minute, which keeps anyone from checking long lists of emails.)
         $status = \Illuminate\Support\Facades\Password::sendResetLink($request->only('email'));
+
+        $who = User::where('email', $request->email)->first();
+        $this->audit()->log('password_reset_requested', 'Authentication',
+            'Password reset link requested for ' . $request->email . match ($status) {
+                \Illuminate\Support\Facades\Password::INVALID_USER    => ' (no such account)',
+                \Illuminate\Support\Facades\Password::RESET_THROTTLED => ' (too soon, not sent)',
+                default => ' (link emailed)',
+            }, [
+                'user' => $who, 'actor_name' => $request->email, 'actor_role' => 'guest',
+                'status' => $status === \Illuminate\Support\Facades\Password::RESET_LINK_SENT ? 'success' : 'failed',
+            ]);
 
         if ($status === \Illuminate\Support\Facades\Password::INVALID_USER) {
             $msg = 'The email address you entered is not registered in ThesisGuard. Please check it, or ask your instructor or the admin which email your account uses.';
@@ -518,18 +632,44 @@ class AuthController extends Controller {
                 $user->forceFill([
                     'password' => Hash::make($password . $this->pepper()),
                     'must_change_password' => false,
+                    'temp_password_expires_at' => null,
+                    // The link reached them at this address.
+                    'email_verified_at' => $user->email_verified_at ?? now(),
                 ])->save();
+                $user->tokens()->delete(); // sign out the old sessions
             }
         );
 
+        $who = User::where('email', $data['email'])->first();
         if ($status !== \Illuminate\Support\Facades\Password::PASSWORD_RESET) {
-            return response()->json(['message' => __($status)], 422);
+            $this->audit()->log('password_reset', 'Authentication', 'Password reset failed for ' . $data['email'] . ' (' . __($status) . ')', [
+                'user' => $who, 'actor_name' => $data['email'], 'actor_role' => 'guest', 'status' => 'failed',
+            ]);
+            $msg = $status === \Illuminate\Support\Facades\Password::INVALID_TOKEN
+                ? 'This reset link is invalid, has expired, or was already used. Please request a new one.'
+                : __($status);
+            return response()->json(['message' => $msg], 422);
         }
+        $this->audit()->log('password_reset', 'Authentication', "{$who->name} reset their password with an emailed link", ['user' => $who, 'subject' => $who]);
+        app(\App\Services\NotificationService::class)->send($who->id, 'security', 'Your password was reset',
+            'Your ThesisGuard password was reset using the link sent to your email. If this was not you, tell your administrator right away.');
 
         return response()->json(['message' => 'Password has been reset successfully.']);
     }
 
+    // Bulk work: one audit entry for the whole import, not one per row.
     public function importUsers(Request $request) {
+        $response = app(\App\Services\AuditLogger::class)->quietly(fn () => $this->runImportUsers($request));
+        if ($response instanceof \Illuminate\Http\JsonResponse) {
+            $ok = $response->getStatusCode() < 300;
+            app(\App\Services\AuditLogger::class)->log('imported', 'User Accounts',
+                'Imported user accounts from CSV: ' . ($response->getData(true)['message'] ?? ($ok ? 'done' : 'failed')),
+                ['status' => $ok ? 'success' : 'failed']);
+        }
+        return $response;
+    }
+
+    private function runImportUsers(Request $request) {
     abort_unless(in_array($request->user()->role, ['admin', 'instructor']), 403, 'Only administrators and instructors can manage user accounts.');
     $request->validate([
         'file' => 'required|file|mimes:csv,txt|max:2048',

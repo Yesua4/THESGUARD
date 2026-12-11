@@ -22,12 +22,28 @@ function PageNotifications({ onRead, user, onNavigate }) {
     if (!user?.id) return
     const channel = echo.private(`App.Models.User.${user.id}`)
     channel.listen('.notification.created', load)
-    return () => echo.leave(`App.Models.User.${user.id}`)
+    channel.listen('.notifications.changed', load) // read/unread in another tab
+    // stopListening, not leave: the badge and AuthContext share this channel.
+    return () => {
+      channel.stopListening('.notification.created', load)
+      channel.stopListening('.notifications.changed', load)
+    }
   }, [user?.id])
 
   const markRead = async id => {
     await api.put(`/notifications/${id}/read`)
     load(); onRead()
+  }
+
+  const markUnread = async (e, id) => {
+    e.stopPropagation()
+    await api.put(`/notifications/${id}/unread`)
+    load(); onRead()
+  }
+
+  const markReadOnly = async (e, id) => {
+    e.stopPropagation()
+    await markRead(id)
   }
 
   const markAllRead = async () => {
@@ -102,9 +118,15 @@ function PageNotifications({ onRead, user, onNavigate }) {
                       <div style={{ fontSize:'11px', color:'#94a3b8' }}>
                         {n.created_at ? new Date(n.created_at).toLocaleDateString('en-PH',{ month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' }) : '—'}
                       </div>
-                      {destinationFor(n, user?.role) && (
-                        <span style={{ fontSize:'11px', color:'#1d4ed8', fontWeight:'600' }}>View →</span>
-                      )}
+                      <div style={{ display:'flex', gap:'12px', alignItems:'center' }}>
+                        <button type="button" onClick={e => n.is_read ? markUnread(e, n.id) : markReadOnly(e, n.id)}
+                          style={{ fontSize:'11px', color:'#64748b', background:'none', border:'none', cursor:'pointer', padding:0, fontWeight:'600' }}>
+                          {n.is_read ? 'Mark as unread' : 'Mark as read'}
+                        </button>
+                        {destinationFor(n, user?.role) && (
+                          <span style={{ fontSize:'11px', color:'#1d4ed8', fontWeight:'600' }}>View →</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>

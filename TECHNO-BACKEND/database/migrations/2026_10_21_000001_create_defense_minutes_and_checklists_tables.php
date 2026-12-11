@@ -52,7 +52,8 @@ return new class extends Migration {
             $table->timestamp('done_at')->nullable();
             $table->text('remarks')->nullable();
             $table->timestamps();
-            $table->unique(['project_id', 'checklist_type', 'item_key']);
+            // Explicit name: the generated one is 65 chars, over MySQL's 64 limit.
+            $table->unique(['project_id', 'checklist_type', 'item_key'], 'checklist_items_project_type_key_unique');
         });
     }
 

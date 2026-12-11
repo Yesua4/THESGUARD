@@ -101,7 +101,7 @@ function PageUsers() {
   const [sortDir, setSortDir] = useState(() => localStorage.getItem('tg_users_sort_dir') || 'asc')
   useEffect(() => { localStorage.setItem('tg_users_sort', sortKey); localStorage.setItem('tg_users_sort_dir', sortDir) }, [sortKey, sortDir])
   const [showAddUser, setShowAddUser] = useState(false)
-  const [newUser, setNewUser]       = useState({ name:'', email:'', password:'', roles:['student'], student_id:'', section:'', handled_sections:[] })
+  const [newUser, setNewUser]       = useState({ name:'', email:'', roles:['student'], student_id:'', section:'', handled_sections:[] })
   const [addingUser, setAddingUser] = useState(false)
   const [showImport, setShowImport] = useState(false)
   const [importFile, setImportFile] = useState(null)
@@ -140,9 +140,16 @@ function PageUsers() {
 const createUser = async e => {
   e.preventDefault(); setAddingUser(true)
   try {
-    await api.post('/users', schoolAdmin ? newUser : { ...newUser, institute_id: user?.institute_id ?? null })
+    const res = await api.post('/users', schoolAdmin ? newUser : { ...newUser, institute_id: user?.institute_id ?? null })
     setShowAddUser(false)
-    setNewUser({ name:'', email:'', password:'', roles:['student'], student_id:'', section:'', handled_sections:[] })
+    // The system made a temporary password and emailed it. Only if the
+    // email failed is it shown here, to pass on in person.
+    if (res.data.temporary_password) {
+      setResetInfo({ name: res.data.name, email: res.data.email, password: res.data.temporary_password, copied: false, emailFailed: true })
+    } else {
+      showToast(`Account created. A temporary password was emailed to ${res.data.email}.`, 'success', 6000)
+    }
+    setNewUser({ name:'', email:'', roles:['student'], student_id:'', section:'', handled_sections:[] })
     load()
   } catch (err) {
     // ── Validation errors ──────────────────────────────────
@@ -179,15 +186,20 @@ const createUser = async e => {
     finally { setSaving(false) }
   }
 
-  // "Reset password": the server makes a one-time temporary password, shown
-  // here once so it can be passed on. The person picks their own at sign-in.
+  // "Reset password": the server makes a temporary password and emails it.
+  // It's shown here only if the email couldn't be sent. The person picks
+  // their own at sign-in.
   const [resetInfo, setResetInfo] = useState(null)
   const canResetPassword = u => u.id !== user?.id && (user?.role === 'admin' || u.role === 'student')
   const resetPassword = async u => {
-    if (!(await ask(`Reset the password for ${u.name}?\n\nThey'll be signed out, and you'll get a temporary password to give them. They'll choose their own the next time they sign in.`))) return
+    if (!(await ask(`Reset the password for ${u.name}?\n\nThey'll be signed out and get a temporary password by email. They'll choose their own the next time they sign in.`))) return
     try {
       const res = await api.post(`/users/${u.id}/reset-password`)
-      setResetInfo({ name: u.name, email: u.email, password: res.data.temporary_password, copied: false })
+      if (res.data.temporary_password) {
+        setResetInfo({ name: u.name, email: u.email, password: res.data.temporary_password, copied: false, emailFailed: true })
+      } else {
+        showToast(res.data.message, 'success', 6000)
+      }
     } catch (err) { showToast(err.response?.data?.message || 'Could not reset the password.') }
   }
   const copyReset = async () => {
@@ -270,6 +282,7 @@ const createUser = async e => {
           <div style={{ background:'#fff', borderRadius:'16px', padding:'24px', width:'100%', maxWidth:'420px', boxShadow:'0 24px 60px rgba(0,0,0,0.3)' }}>
             <div style={{ fontSize:'16px', fontWeight:800, color:'#0a1f44', marginBottom:'6px' }}>Temporary password for {resetInfo.name}</div>
             <div style={{ fontSize:'13px', color:'#64748b', lineHeight:1.6, marginBottom:'14px' }}>
+              {resetInfo.emailFailed && <><strong style={{ color:'#92400e' }}>The email could not be sent.</strong> </>}
               Give this to {resetInfo.name.split(' ')[0]} privately. They sign in with <strong>{resetInfo.email}</strong> and this password, then choose their own.
               <strong> It won't be shown again</strong> after you close this.
             </div>
@@ -329,9 +342,8 @@ const createUser = async e => {
                   <input value={newUser.student_id} onChange={e => setNewUser({...newUser, student_id:e.target.value})} style={inputStyle} placeholder="e.g. 22-1234" />
                 </div>
               </div>
-              <div>
-                <label style={labelStyle}>Password</label>
-                <input type="password" value={newUser.password} onChange={e => setNewUser({...newUser, password:e.target.value})} required style={inputStyle} placeholder="Minimum 12 characters" />
+              <div style={{ fontSize:'12px', color:'#1e40af', background:'#eff6ff', border:'1px solid #bfdbfe', borderRadius:'8px', padding:'10px 12px', lineHeight:1.5 }}>
+                ThesisGuard creates a secure temporary password and emails it to this address. It expires in 3 days, and they must choose their own password when they first sign in.
               </div>
               <div>
                 <label style={labelStyle}>Course / Section <span style={{ color:'#cbd5e1', textTransform:'none', fontWeight:'400' }}>(optional)</span></label>
@@ -357,7 +369,7 @@ const createUser = async e => {
         </div>
         {['admin','instructor'].includes(user?.role) && (
           <div style={{ display:'flex', gap:'8px', flexWrap:'wrap' }}>
-            <button onClick={() => { setNewUser({ name:'', email:'', password:'', roles:['student'], student_id:'', section:'', handled_sections:[] }); setShowAddUser(true) }}
+            <button onClick={() => { setNewUser({ name:'', email:'', roles:['student'], student_id:'', section:'', handled_sections:[] }); setShowAddUser(true) }}
               style={{ background:'linear-gradient(135deg,#0a1f44,#1040a0)', color:'#fff', border:'none', borderRadius:'8px', padding:'9px 16px', fontSize:'13px', fontWeight:'600', cursor:'pointer' }}>
               {user?.role === 'instructor' ? '+ Add Student' : '+ Add User'}
             </button>

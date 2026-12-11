@@ -28,6 +28,8 @@ class NotificationService {
             'document_id' => $documentId,
             'comment_id'  => $commentId,
             'is_read'     => false,
+            // The audit entry this request logged last (what triggered it).
+            'activity_log_id' => app(AuditLogger::class)->lastId(),
         ]);
 
         $this->emailUser($userId, $title, $message);

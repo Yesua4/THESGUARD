@@ -28,6 +28,7 @@ Route::middleware('throttle:10,1')->group(function () {
     Route::post('/schools/register', [SchoolController::class, 'register']);
     Route::post('/password/forgot', [AuthController::class, 'forgotPassword']);
     Route::post('/password/reset', [AuthController::class, 'resetPassword']);
+    Route::post('/email/verify', [AuthController::class, 'verifyEmail']);
 });
 // Google Sign-In (link-only — see AuthController::handleGoogleCallback).
 // Not behind the login throttle: this is a redirect flow through Google,
@@ -54,6 +55,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::put('profile/change-password', [AuthController::class, 'changePassword']);
     Route::put('profile', [AuthController::class, 'updateProfile']);
+    Route::post('/email/resend', [AuthController::class, 'resendVerification'])->middleware('throttle:3,1');
 
     // Private/presence channel authorization for Reverb. This app is
     // API-only with Bearer-token Sanctum auth (no session cookies), so the
@@ -71,7 +73,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // waits here until an instructor imports a class list with their
     // Student No. (see EnsureStudentEnrolled).
     // ...and a password of their own (see EnsurePasswordChanged).
-    Route::middleware(['enrolled', 'password.changed'])->group(function () {
+    Route::middleware(['verified.email', 'enrolled', 'password.changed'])->group(function () {
     Route::get('/capstone-stages', [\App\Http\Controllers\CapstoneStageController::class, 'index']);
     Route::post('/capstone-stages', [\App\Http\Controllers\CapstoneStageController::class, 'store']);
     Route::put('/capstone-stages/{id}', [\App\Http\Controllers\CapstoneStageController::class, 'update']);
@@ -149,7 +151,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/projects/{id}/similarity', [ProjectController::class, 'similarityDetail']);
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::put('/notifications/{id}/read', [NotificationController::class, 'markRead']);
+    Route::put('/notifications/{id}/unread', [NotificationController::class, 'markUnread']);
     Route::put('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+    // Audit trail: read-only, admins only (no edit/delete routes on purpose).
+    Route::get('/activity-logs', [\App\Http\Controllers\ActivityLogController::class, 'index']);
+    Route::get('/activity-logs/options', [\App\Http\Controllers\ActivityLogController::class, 'options']);
+    Route::get('/activity-logs/export', [\App\Http\Controllers\ActivityLogController::class, 'export']);
+    Route::get('/activity-logs/verify', [\App\Http\Controllers\ActivityLogController::class, 'verify']);
     Route::post('/projects/{id}/recheck-similarity', [ProjectController::class, 'recheckSimilarity']);
     Route::post('/projects/{id}/choose-final', [ProjectController::class, 'chooseFinal']);
     Route::post('/projects/{id}/panel-reject', [ProjectController::class, 'panelReject']);

@@ -9,3 +9,9 @@ rules to follow in creating CFDs and DFDs..pdf
 # OS junk
 .DS_Store
 Thumbs.db
+
+# IT411 documentation (contains demo account passwords)
+IT411 Final Requirement/
+
+# IT414 documentation (contains demo account passwords, server screenshots)
+IT414 Final Requirement/

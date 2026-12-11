@@ -15,6 +15,9 @@ class AppServiceProvider extends ServiceProvider
         // One instance per request: it collects every model change and
         // flushes a single combined live update when the request ends.
         $this->app->singleton(\App\Services\LiveUpdateService::class);
+        // Per request too: remembers the last audit entry so notifications
+        // sent in the same request can point back to it.
+        $this->app->scoped(\App\Services\AuditLogger::class);
     }
 
     /**
@@ -38,6 +41,9 @@ class AppServiceProvider extends ServiceProvider
             $frontend = rtrim(env('FRONTEND_URL', 'http://localhost:5173'), '/');
             return "{$frontend}/reset-password?token={$token}&email=" . urlencode($user->email);
         });
+
+        // Audit trail: record create / update / delete of the school's data.
+        \App\Services\AuditTrail::register();
 
         // A student's section changed (e.g. a new class list) -> their
         // group follows, so section-based instructor access stays right.

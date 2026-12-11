@@ -3,6 +3,8 @@ import { useAuth } from '../../context/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import api from '../../api/axios'
 import echo from '../../echo'
+import { useToast } from '../../context/ToastContext'
+import stripEmoji from '../../utils/stripEmoji'
 import logo from '../../assets/capstoneguard1.png'
 import { NAV, NAV_GROUPS, NAV_ICONS } from '../../config/nav'
 import { pageFor } from '../../config/pageAccess'
@@ -58,14 +60,26 @@ function DashboardShell() {
     return () => clearInterval(interval)
   }, [fetchUnread])
 
+  const { showToast } = useToast()
   useEffect(() => {
     if (!user?.id) return
     const channel = echo.private(`App.Models.User.${user.id}`)
-    channel.listen('.notification.created', fetchUnread)
+    // A new notification: badge goes up and a pop-up shows it right away.
+    const onCreated = e => {
+      fetchUnread()
+      if (e?.title) showToast(`${stripEmoji(e.title)}${e.message ? '\n' + stripEmoji(e.message) : ''}`, 'info', 6000)
+    }
+    // Read/unread changed in another tab or device: the server sends the count.
+    const onChanged = e => setUnreadCount(e?.unread_count ?? 0)
+    channel.listen('.notification.created', onCreated)
+    channel.listen('.notifications.changed', onChanged)
     // stopListening, not leave: AuthContext listens on this same channel
     // for live account changes and must keep its subscription.
-    return () => channel.stopListening('.notification.created', fetchUnread)
-  }, [user?.id, fetchUnread])
+    return () => {
+      channel.stopListening('.notification.created', onCreated)
+      channel.stopListening('.notifications.changed', onChanged)
+    }
+  }, [user?.id, fetchUnread, showToast])
 
   // Pick up role changes the admin made since this session's login (new
   // roles to switch to, or an active role that was removed).

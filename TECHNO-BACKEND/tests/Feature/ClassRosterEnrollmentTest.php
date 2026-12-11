@@ -52,12 +52,16 @@ class ClassRosterEnrollmentTest extends TestCase
         return new UploadedFile($path, 'Class-List.xls', 'application/vnd.ms-excel', null, true);
     }
 
+    // Registers and verifies the email (EmailVerificationTest covers that
+    // step), so these tests start at the enrollment wait.
     private function register(array $overrides = [])
     {
-        return $this->postJson('/api/register', array_merge([
+        $res = $this->postJson('/api/register', array_merge([
             'last_name' => 'Dela Cruz', 'first_name' => 'Juan', 'middle_name' => 'Santos',
             'student_id' => '2026-00001', 'email' => 'juan@example.com', 'password' => 'a-long-password-123',
         ], $overrides));
+        User::where('email', $overrides['email'] ?? 'juan@example.com')->update(['email_verified_at' => now()]);
+        return $res;
     }
 
     private function instructor(array $sections = []): User

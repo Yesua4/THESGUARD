@@ -24,6 +24,7 @@ import PageMinutes from './PageMinutes'
 import PageAcademicCalendar from './PageAcademicCalendar'
 import PageCommentReview from './PageCommentReview'
 import PagePanelComments from './PagePanelComments'
+import PageActivityLogs from './PageActivityLogs'
 import { canOpen } from '../../config/pageAccess'
 import Icon from '../../components/Icon'
 
@@ -67,6 +68,7 @@ function PageRouter({ page, setPage, setUnreadCount, user, navTarget, clearNavTa
     case 'panelcomments': return <PagePanelComments user={user} />
     case 'comments':      return <PageCommentReview user={user} onOpen={onNotificationNavigate} />
     case 'calendar':      return <PageAcademicCalendar />
+    case 'activitylogs':  return <PageActivityLogs user={user} />
     case 'mygroup':       return <PageMyGroup />
     case 'notifications': return <PageNotifications onRead={handleNotificationsRead} user={user} onNavigate={onNotificationNavigate} />
     case 'docreview':     return <PageDocumentReview initialDocumentId={target?.documentId} initialCommentId={target?.commentId} onConsumeInitialDocument={clearNavTarget} />

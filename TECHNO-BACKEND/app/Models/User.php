@@ -32,6 +32,15 @@ class User extends Authenticatable {
     // signs in with it is asked to choose their own (see AuthController::login).
     public const DEFAULT_PASSWORD = 'ThesisGuard2025!';
 
+    // Forgot password: ThesisGuard's own branded email, linking to the
+    // SPA's /reset-password page. Sent right away (no queue worker needed).
+    public function sendPasswordResetNotification($token): void {
+        $url = config('app.frontend_url') . '/reset-password?' . http_build_query(['token' => $token, 'email' => $this->email]);
+        \Illuminate\Support\Facades\Mail::to($this->email)->send(new \App\Mail\ResetPasswordMail(
+            $this->name ?: 'there', $this->email, $url, (int) config('auth.passwords.users.expire', 60)
+        ));
+    }
+
     // ── Relationships ─────────────────────────────────────────
     public function school() {
         return $this->belongsTo(School::class);

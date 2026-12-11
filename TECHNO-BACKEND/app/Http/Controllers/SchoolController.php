@@ -55,6 +55,12 @@ class SchoolController extends Controller
 
         $token = $admin->createToken('auth_token')->plainTextToken;
 
+        // Like a student registration: the admin confirms the email first.
+        $sent = app(\App\Services\AccountSecurityService::class)->sendVerificationLink($admin);
+        app(\App\Services\AuditLogger::class)->log('registered', 'Authentication',
+            "{$admin->name} registered the school \"{$school->name}\" and its administrator account ({$admin->email}); verification email " . ($sent ? 'sent' : 'could not be sent'),
+            ['user' => $admin, 'subject' => $school, 'status' => $sent ? 'success' : 'warning']);
+
         return response()->json([
             'message' => 'School registered successfully.',
             'school'  => $school,

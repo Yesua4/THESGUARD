@@ -40,8 +40,16 @@ class PasswordResetByStaffTest extends TestCase
         $instructor = User::factory()->role('instructor')->school($this->school->id)->create();
         $student = $this->userWithPassword('student', 'OldPassword123!');
 
+        \Illuminate\Support\Facades\Mail::fake();
         Sanctum::actingAs($instructor);
-        $temp = $this->postJson("/api/users/{$student->id}/reset-password")->assertOk()->json('temporary_password');
+        // Emailed to the student, not shown on screen.
+        $res = $this->postJson("/api/users/{$student->id}/reset-password")->assertOk()
+            ->assertJsonPath('temporary_password_emailed', true)->assertJsonMissingPath('temporary_password');
+        $temp = null;
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\TemporaryPasswordMail::class, function ($mail) use ($student, &$temp) {
+            $temp = $mail->password;
+            return $mail->hasTo($student->email) && $mail->isReset;
+        });
         $this->assertMatchesRegularExpression('/^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/', $temp);
 
         // The old password no longer works; the temporary one does.

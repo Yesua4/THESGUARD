@@ -22,6 +22,13 @@ Broadcast::channel('School.{id}.staff', function ($user, $id) {
         && in_array($user->role, ['admin', 'instructor'], true);
 });
 
+// A school's administrators: "a new audit-trail entry exists" (only an id;
+// the Activity Logs page refetches through ActivityLogController). Checks
+// the ACTIVE role, like the staff channel.
+Broadcast::channel('School.{id}.audit', function ($user, $id) {
+    return (int) $user->school_id === (int) $id && $user->role === 'admin';
+});
+
 // Everyone with access to a project (members, adviser, instructor, assigned
 // panelists, admin -- same rule DocumentController uses for every read) can
 // listen for live updates on it: new/resolved comments, status changes,
